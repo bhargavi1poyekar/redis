@@ -1,0 +1,42 @@
+"""
+Entry point for the Redis‑compatible server.
+"""
+import asyncio
+import logging
+import sys
+
+from .server import RedisServer
+
+# Configure logging for production‑style output
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
+)
+logger = logging.getLogger(__name__)
+
+
+async def main():
+    """Set up and run the server."""
+    server = RedisServer(host="127.0.0.1", port=6380)
+
+    try:
+        await server.start()
+        logger.info("Server started. Press Ctrl+C to stop.")
+        await server.serve_forever()
+    except asyncio.CancelledError:
+        logger.info("Shutdown signal received.")
+    except KeyboardInterrupt:
+        logger.info("Keyboard interrupt received.")
+    finally:
+        server.close()
+        # Give pending tasks a moment to clean up
+        await asyncio.sleep(0.1)
+        logger.info("Server shutdown complete.")
+
+
+if __name__ == "__main__":
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        sys.exit(0)

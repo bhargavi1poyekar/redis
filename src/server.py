@@ -1,54 +1,123 @@
+"""
+Redis‑compatible in‑memory server – core networking layer.
+"""
 import asyncio
+import logging
+from typing import Optional
+
+from .protocol import RESPProtocol
+
+logger = logging.getLogger(__name__)
 
 
-HOST = "127.0.0.1"
-PORT = 6380
+class RedisServer:
+    """
+    Asynchronous Redis‑compatible server.
 
-# async => This function is a coroutine and can pause while waiting for asynchronous operations.
-# await => I need this result before I can continue, but while I'm waiting, let the event loop work on other tasks.
+    Manages client connections, uses the RESP protocol for parsing,
+    and dispatches commands (currently just echoes +OK).
+    """
 
-async def handle_client(reader, writer):
-    # Function called whenever a client connects
+    def __init__(self, host: str = "127.0.0.1", port: int = 6380):
+        self.host = host
+        self.port = port
+        self.protocol = RESPProtocol()
 
-    address = writer.get_extra_info("peername")
+        # State to be added later:
+        # self.storage = Storage()
+        # self.command_handler = CommandHandler(self.storage)
 
-    print("Client connected")
+        self._server: Optional[asyncio.Server] = None
 
-    data = await reader.read(1024)
-    # Read up to 1024 bytes from the client.
-    # RESP is byte oriented protocol
+    async def start(self) -> None:
+        """Start the TCP server and begin accepting connections."""
+        self._server = await asyncio.start_server(
+            self._handle_client,
+            self.host,
+            self.port,
+            # Optional: increase backlog for high concurrency
+            backlog=128,
+        )
+        logger.info(f"MyRedis listening on {self.host}:{self.port}")
 
-    # print("Received:", data)
-    # print("Decoded:", data.decode())
+    async def serve_forever(self) -> None:
+        """Run the server until it is stopped."""
+        if self._server is None:
+            raise RuntimeError("Server not started. Call start() first.")
+        async with self._server:
+            await self._server.serve_forever()
 
-    print(f"Received from {address}: {data.decode()}")
+    def close(self) -> None:
+        """Stop accepting new connections (graceful shutdown)."""
+        if self._server:
+            self._server.close()
 
-    await asyncio.sleep(3)
+    async def _handle_client(
+        self,
+        reader: asyncio.StreamReader,
+        writer: asyncio.StreamWriter
+    ) -> None:
+        """
+        Handle a single client connection.
+        Reads commands, processes them, and sends responses.
+        """
+        client_addr = writer.get_extra_info('peername')
+        logger.info(f"Client connected: {client_addr}")
 
-    writer.write(b"Hello from MyRedis!\r\n") # send bytes back to client
+        try:
+            while True:
+                # 1. Parse the next command (blocks until full command received)
+                try:
+                    command_parts = await self.protocol.read_request(reader)
+                except EOFError:
+                    # Client closed the connection gracefully
+                    logger.info(f"Client {client_addr} disconnected (EOF)")
+                    break
+                except ValueError as e:
+                    # Malformed RESP – send an error and keep the connection open
+                    logger.warning(f"Malformed request from {client_addr}: {e}")
+                    error_response = self.protocol.encode_response(
+                        ValueError(f"Protocol error: {e}")
+                    )
+                    writer.write(error_response)
+                    await writer.drain()
+                    continue
 
-    await writer.drain() 
-    # makes sure the data gets pushed through the connection appropriately.
+                # Log the command (truncated for safety)
+                cmd_str = b' '.join(
+                    part if isinstance(part, bytes) else str(part).encode()
+                    for part in command_parts
+                )[:200]
+                logger.debug(f"Command from {client_addr}: {cmd_str}")
 
-    print(f"Response sent to {address}")
-    writer.close()
-    await writer.wait_closed()
-    print(f"Connection closed: {address}")
+                # 2. Process the command.
+                # For now, all commands return OK.
+                # Later we'll dispatch to CommandHandler.
+                response_data = "OK"
 
+                # 3. Encode and send the response
+                response_bytes = self.protocol.encode_response(response_data)
+                writer.write(response_bytes)
+                await writer.drain()
 
-async def main():
-    server = await asyncio.start_server(
-        handle_client,
-        HOST,
-        PORT,
-    )
-
-    print(f"MyRedis listening on {HOST}:{PORT}")
-
-    async with server:
-        await server.serve_forever()
-
-
-if __name__ == "__main__":
-    asyncio.run(main())
-    # asyncio lets the program switch between clients while one client is waiting.
+        except ConnectionResetError:
+            logger.info(f"Client {client_addr} reset connection")
+        except asyncio.CancelledError:
+            # Server is shutting down
+            logger.info(f"Client {client_addr} handler cancelled")
+            raise
+        except Exception as e:
+            # Unexpected error – log it and send an internal error
+            logger.exception(f"Unexpected error in client {client_addr}: {e}")
+            try:
+                error_resp = self.protocol.encode_response(
+                    RuntimeError("Internal server error")
+                )
+                writer.write(error_resp)
+                await writer.drain()
+            except Exception:
+                pass
+        finally:
+            writer.close()
+            await writer.wait_closed()
+            logger.info(f"Client {client_addr} connection closed")
