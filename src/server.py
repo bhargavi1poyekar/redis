@@ -3,6 +3,8 @@ Redis‑compatible in‑memory server – core networking layer.
 """
 import asyncio
 import logging
+from .storage import Storage
+from .commands import CommandHandler
 from typing import Optional
 
 from .protocol import RESPProtocol
@@ -24,8 +26,8 @@ class RedisServer:
         self.protocol = RESPProtocol()
 
         # State to be added later:
-        # self.storage = Storage()
-        # self.command_handler = CommandHandler(self.storage)
+        self.storage = Storage()
+        self.command_handler = CommandHandler(self.storage)
 
         self._server: Optional[asyncio.Server] = None
 
@@ -91,9 +93,12 @@ class RedisServer:
                 logger.debug(f"Command from {client_addr}: {cmd_str}")
 
                 # 2. Process the command.
-                # For now, all commands return OK.
-                # Later we'll dispatch to CommandHandler.
-                response_data = "OK"
+                try:
+                    response_data = await self.command_handler.execute(command_parts)
+                except ValueError as e:
+                    # Command error (unknown command, invalid arguments, etc.)
+                    logger.warning(f"Command error from {client_addr}: {e}")
+                    response_data = e  # Will be encoded as a RESP error
 
                 # 3. Encode and send the response
                 response_bytes = self.protocol.encode_response(response_data)

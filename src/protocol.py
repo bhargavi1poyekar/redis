@@ -189,3 +189,19 @@ class RESPProtocol:
         for item in items:
             parts.append(self.encode_response(item))
         return b"".join(parts)
+
+    def encode_command(self, command_parts: List[Union[str, bytes]]) -> bytes:
+        """
+        Encode a Redis command (list of arguments) into RESP array of bulk strings.
+        This is used by clients to send commands to the server.
+        """
+        return self.encode_array_as_bulk(command_parts)
+
+    def encode_array_as_bulk(self, items: List[Union[str, bytes]]) -> bytes:
+        """Encode a list as an array of bulk strings."""
+        parts = [f"*{len(items)}\r\n".encode()]
+        for item in items:
+            if isinstance(item, str):
+                item = item.encode('utf-8')
+            parts.append(self._encode_bulk_string(item))
+        return b"".join(parts)

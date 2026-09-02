@@ -11,7 +11,7 @@ This project demonstrates deep understanding of network programming, asynchronou
 
 ---
 
-## 🚀 Why This Project?
+## Why This Project?
 
 In today’s cloud‑native world, understanding **how databases work under the hood** separates strong backend engineers from the rest. This implementation covers:
 
@@ -28,20 +28,20 @@ By building this, I’ve gained hands‑on experience that directly translates t
 
 ---
 
-## ✨ Features (Current & Planned)
+## Features (Current & Planned)
 
-### ✅ Completed
+### Completed
 - **Asynchronous TCP server** using `asyncio.start_server`.
 - **Full RESP parser & encoder** – handles all data types (Simple Strings, Errors, Integers, Bulk Strings, Arrays) and correctly handles **streaming/partial packets**.
 - **Concurrent client handling** – event‑loop based, no blocking.
 - **Comprehensive test suite** – unit and integration tests using `pytest‑asyncio` (23 passing tests).
 - **Production‑grade code** – type hints, docstrings, logging, OOP design.
 
-### 🚧 In Progress
+### In Progress
 - **Core commands**: `SET`, `GET`, `DEL`, `EXISTS`, `INCR`, `DECR`, `MSET`, `MGET`.
 - **TTL & Expiration**: `EXPIRE`, `TTL`, automatic key cleanup.
 
-### 🗺️ Roadmap
+### Roadmap
 - **Data structures**: Lists and Sets (selected commands).
 - **Persistence**: Append‑Only File (AOF) with replay on restart.
 - **Pub/Sub**: `SUBSCRIBE`, `PUBLISH` with concurrent subscribers.
@@ -52,7 +52,7 @@ By building this, I’ve gained hands‑on experience that directly translates t
 
 ---
 
-## 🛠️ Technology Stack
+##  Technology Stack
 
 | Component          | Technology                               |
 |--------------------|------------------------------------------|
@@ -66,28 +66,31 @@ By building this, I’ve gained hands‑on experience that directly translates t
 
 ---
 
-## 📂 Project Structure
+## Project Structure
 
-my-redis/
-├── src/
-│ ├── init.py
-│ ├── main.py # Entry point
-│ ├── server.py # RedisServer class (TCP acceptor)
-│ └── protocol.py # RESPProtocol (parser/encoder)
-├── tests/
-│ ├── init.py
-│ ├── conftest.py # Fixtures (server, client)
-│ ├── test_protocol.py # Unit tests for RESP
-│ └── test_server.py # Integration tests
-├── requirements.txt
-├── Dockerfile (planned)
-├── docker-compose.yml (planned)
+redis/
+
+├── src/  
+│   ├── __init__.py  
+│   ├── main.py              # Entry point  
+│   ├── server.py            # RedisServer class (TCP acceptor)  
+│   └── protocol.py          # RESPProtocol (parser/encoder)  
+│  
+├── tests/  
+│   ├── __init__.py  
+│   ├── conftest.py          # Fixtures (server, client)  
+│   ├── test_protocol.py     # Unit tests for RESP  
+│   └── test_server.py       # Integration tests  
+│  
+├── requirements.txt  
+├── Dockerfile               # Planned  
+├── docker-compose.yml       # Planned  
 └── README.md
 
 
 ---
 
-## 🏃 Getting Started
+## Getting Started
 
 ### Prerequisites
 - Python 3.9 or higher
