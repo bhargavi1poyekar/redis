@@ -11,6 +11,7 @@ from .protocol import RESPProtocol
 
 logger = logging.getLogger(__name__)
 
+CLEANUP_INTERVAL = 5
 
 class RedisServer:
     """
@@ -30,6 +31,7 @@ class RedisServer:
         self.command_handler = CommandHandler(self.storage)
 
         self._server: Optional[asyncio.Server] = None
+        self._cleanup_task: Optional[asyncio.Task] = None
 
     async def start(self) -> None:
         """Start the TCP server and begin accepting connections."""
@@ -40,7 +42,23 @@ class RedisServer:
             # Optional: increase backlog for high concurrency
             backlog=128,
         )
+
+        self._cleanup_task = asyncio.create_task(self._cleanup_loop())
         logger.info(f"MyRedis listening on {self.host}:{self.port}")
+
+    async def _cleanup_loop(self) -> None:
+        """Periodically delete expired keys."""
+        while True:
+            try:
+                await asyncio.sleep(CLEANUP_INTERVAL)
+                deleted = self.storage.delete_expired_keys()
+                if deleted:
+                    logger.debug(f"Cleaned up {deleted} expired keys")
+            except asyncio.CancelledError:
+                logger.info("Cleanup task cancelled")
+                break
+            except Exception as e:
+                logger.error(f"Error in cleanup task: {e}")
 
     async def serve_forever(self) -> None:
         """Run the server until it is stopped."""
@@ -51,6 +69,8 @@ class RedisServer:
 
     def close(self) -> None:
         """Stop accepting new connections (graceful shutdown)."""
+        if self._cleanup_task:
+            self._cleanup_task.cancel()
         if self._server:
             self._server.close()
 

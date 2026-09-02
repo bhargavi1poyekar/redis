@@ -2,6 +2,7 @@
 Command routing and execution for Redis‑compatible server.
 """
 import logging
+import time
 from typing import List, Any
 
 from .storage import Storage
@@ -27,6 +28,8 @@ class CommandHandler:
             b"MSET": self.do_mset,
             b"MGET": self.do_mget,
             b"PING": self.do_ping,
+            b"EXPIRE": self.do_expire,   
+            b"TTL": self.do_ttl, 
         }
 
     async def execute(self, command_parts: List[bytes]) -> Any:
@@ -58,13 +61,34 @@ class CommandHandler:
         # Call the handler with the rest of the arguments
         return await handler(*command_parts[1:])
 
-    # ------------------------------------------------------------------
+    # -----------------
     # Handlers
-    # ------------------------------------------------------------------
+    # -----------------
 
-    async def do_set(self, key: bytes, value: bytes) -> str:
+    async def do_set(self, *args: bytes) -> str:
         """SET key value"""
-        self.storage.set(key, value)
+        if len(args) < 2:
+            raise ValueError("SET requires at least 2 arguments: key value")
+        key = args[0]
+        value = args[1]
+        expiry = None
+        if len(args) >= 3:
+            # Check if EX is present
+            if args[2].upper() == b"EX":
+                if len(args) != 4:
+                    raise ValueError("SET with EX requires exactly 4 arguments")
+                try:
+                    secs = int(args[3])
+                except ValueError:
+                    raise ValueError("Invalid seconds value for EX")
+                if secs < 0:
+                    raise ValueError("Seconds must be positive")
+                expiry = time.time() + secs
+            else:
+                # If third arg is not EX, treat as error? Redis supports options like NX, XX, etc.
+                # We'll keep it simple: if extra args exist, raise error.
+                raise ValueError("Unsupported option. Only EX is supported.")
+        self.storage.set(key, value, expiry)
         return "OK"
 
     async def do_get(self, key: bytes):
@@ -112,3 +136,22 @@ class CommandHandler:
     async def do_ping(self) -> str:
         """PING -> returns PONG"""
         return "PONG"
+
+    async def do_expire(self, key: bytes, seconds: bytes) -> int:
+        """
+        EXPIRE key seconds -> 1 if expired set, 0 if key doesn't exist.
+        """
+        try:
+            secs = int(seconds)
+        except ValueError:
+            raise ValueError("Invalid seconds value")
+        if secs < 0:
+            raise ValueError("Seconds must be a positive integer")
+        success = self.storage.expire(key, secs)
+        return 1 if success else 0
+
+    async def do_ttl(self, key: bytes) -> int:
+        """
+        TTL key -> remaining seconds, -1 if no expiry, -2 if key missing/expired.
+        """
+        return self.storage.get_ttl(key)
