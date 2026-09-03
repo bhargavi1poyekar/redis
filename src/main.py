@@ -5,6 +5,7 @@ import asyncio
 import logging
 import sys
 
+from .persistence import AOFLogger
 from .server import RedisServer
 
 # Configure logging for production‑style output
@@ -18,9 +19,12 @@ logger = logging.getLogger(__name__)
 
 async def main():
     """Set up and run the server."""
-    server = RedisServer(host="127.0.0.1", port=6380)
+    aof = AOFLogger("aof.log", enabled=True, fsync=False)
+    await aof.start()
+    server = RedisServer(host="127.0.0.1", port=6380, aof=aof)
 
     try:
+        await aof.replay(server.command_handler)
         await server.start()
         logger.info("Server started. Press Ctrl+C to stop.")
         await server.serve_forever()
@@ -30,6 +34,7 @@ async def main():
         logger.info("Keyboard interrupt received.")
     finally:
         server.close()
+        await aof.stop()
         # Give pending tasks a moment to clean up
         await asyncio.sleep(0.1)
         logger.info("Server shutdown complete.")

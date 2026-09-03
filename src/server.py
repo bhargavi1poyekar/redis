@@ -21,7 +21,7 @@ class RedisServer:
     and dispatches commands (currently just echoes +OK).
     """
 
-    def __init__(self, host: str = "127.0.0.1", port: int = 6380):
+    def __init__(self, host: str = "127.0.0.1", port: int = 6380, aof=None):
         self.host = host
         self.port = port
         self.protocol = RESPProtocol()
@@ -29,7 +29,7 @@ class RedisServer:
         # State to be added later:
         self.storage = Storage()
         self.command_handler = CommandHandler(self.storage)
-
+        self.aof = aof
         self._server: Optional[asyncio.Server] = None
         self._cleanup_task: Optional[asyncio.Task] = None
 
@@ -69,6 +69,8 @@ class RedisServer:
 
     def close(self) -> None:
         """Stop accepting new connections (graceful shutdown)."""
+        if self.aof:
+            asyncio.create_task(self.aof.stop())  
         if self._cleanup_task:
             self._cleanup_task.cancel()
         if self._server:
@@ -114,6 +116,8 @@ class RedisServer:
 
                 # 2. Process the command.
                 try:
+                    if self.aof:
+                        await self.aof.log_command(command_parts)
                     response_data = await self.command_handler.execute(command_parts)
                 except ValueError as e:
                     # Command error (unknown command, invalid arguments, etc.)

@@ -7,23 +7,44 @@ class StringCommands:
         self.storage = storage
 
     async def do_set(self, *args: bytes) -> str:
+        """
+        SET key value [EX seconds]
+        
+        Supports:
+        - SET key value
+        - SET key value EX seconds
+        - SET key value with spaces (multiple arguments are joined)
+        """
         if len(args) < 2:
-            raise ValueError("SET requires at least 2 arguments")
-        key, value = args[0], args[1]
+            raise ValueError("SET requires at least 2 arguments: key and value")
+        
+        key = args[0]
+        # Value is everything from args[1] onwards, EX is special
+        # But we need to detect if the last two arguments are "EX" + seconds
+        # or if there are extra arguments that are part of the value.
+        
+        # Check for EX option
         expiry = None
-        if len(args) >= 3:
-            if args[2].upper() == b"EX":
-                if len(args) != 4:
-                    raise ValueError("SET with EX requires 4 arguments")
-                try:
-                    secs = int(args[3])
-                except ValueError:
-                    raise ValueError("Invalid seconds value")
-                if secs < 0:
-                    raise ValueError("Seconds must be positive")
-                expiry = time.time() + secs
-            else:
-                raise ValueError("Unsupported option. Only EX is supported.")
+        if len(args) >= 3 and args[-2].upper() == b"EX":
+            # EX is present: args = [key, ...value parts..., EX, seconds]
+            try:
+                secs = int(args[-1])
+            except ValueError:
+                raise ValueError("Invalid seconds value for EX")
+            if secs < 0:
+                raise ValueError("Seconds must be positive")
+            expiry = time.time() + secs
+            # Value is everything between key and EX
+            value_parts = args[1:-2]
+        else:
+            # No EX: value is all remaining arguments
+            value_parts = args[1:]
+        
+        if not value_parts:
+            raise ValueError("SET requires a non-empty value")
+        
+        # Join all value parts with spaces (to handle values with spaces)
+        value = b" ".join(value_parts)
         self.storage.set(key, value, expiry)
         return "OK"
 

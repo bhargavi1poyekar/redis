@@ -36,7 +36,7 @@ class CommandHandler:
             b"SISMEMBER": self.set.do_sismember,
         }
 
-    async def execute(self, command_parts: list):
+    async def execute(self, command_parts: list[bytes], skip_aof: bool = False):
         if not command_parts:
             raise ValueError("Empty command")
         cmd = command_parts[0].upper()
