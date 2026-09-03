@@ -1,0 +1,84 @@
+"""
+Low-level data store with expiration logic.
+"""
+import time
+from typing import Dict, Any, Optional, Tuple, List
+
+
+class DataStore:
+    """
+    Raw key-value storage with TTL support.
+    Stores: bytes -> (value, expiry_timestamp)
+    """
+    def __init__(self):
+        self._data: Dict[bytes, Tuple[Any, Optional[float]]] = {}
+
+    def _is_expired(self, entry: Tuple[Any, Optional[float]]) -> bool:
+        if entry is None:
+            return True
+        _, expiry = entry
+        if expiry is None:
+            return False
+        return time.time() > expiry
+
+    def get_entry(self, key: bytes) -> Optional[Tuple[Any, Optional[float]]]:
+        """Get the raw entry for a key."""
+        return self._data.get(key)
+
+    def set_entry(self, key: bytes, value: Any, expiry: Optional[float] = None) -> None:
+        """Set the raw entry for a key."""
+        self._data[key] = (value, expiry)
+
+    def delete_entry(self, key: bytes) -> bool:
+        """Delete a key; returns True if it existed."""
+        if key in self._data:
+            del self._data[key]
+            return True
+        return False
+
+    def get_expiry(self, key: bytes) -> Optional[float]:
+        """Return expiry timestamp for a key, or None."""
+        entry = self._data.get(key)
+        if entry is None:
+            return None
+        _, expiry = entry
+        return expiry
+
+    def set_expiry(self, key: bytes, expiry: float) -> bool:
+        """Set expiry on a key; returns False if key doesn't exist."""
+        entry = self._data.get(key)
+        if entry is None:
+            return False
+        value, _ = entry
+        self._data[key] = (value, expiry)
+        return True
+
+    def get_ttl(self, key: bytes) -> int:
+        """Return TTL in seconds: -1 (no expiry), -2 (missing/expired)."""
+        entry = self._data.get(key)
+        if entry is None:
+            return -2
+        _, expiry = entry
+        if expiry is None:
+            return -1
+        remaining = expiry - time.time()
+        if remaining <= 0:
+            del self._data[key]
+            return -2
+        return int(remaining)
+
+    def get_expired_keys(self) -> List[bytes]:
+        """Return list of keys that have expired."""
+        expired = []
+        now = time.time()
+        for key, (_, expiry) in self._data.items():
+            if expiry is not None and now > expiry:
+                expired.append(key)
+        return expired
+
+    def delete_expired_keys(self) -> int:
+        """Delete all expired keys and return count."""
+        expired = self.get_expired_keys()
+        for key in expired:
+            del self._data[key]
+        return len(expired)

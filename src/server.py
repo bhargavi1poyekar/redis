@@ -119,6 +119,15 @@ class RedisServer:
                     # Command error (unknown command, invalid arguments, etc.)
                     logger.warning(f"Command error from {client_addr}: {e}")
                     response_data = e  # Will be encoded as a RESP error
+                except TypeError as e:
+                    # Wrong type operation (e.g., LPUSH on a string)
+                    logger.warning(f"Type error from {client_addr}: {e}")
+                    # Redis returns a WRONGTYPE error
+                    response_data = ValueError(f"WRONGTYPE {str(e)}")
+                except Exception as e:
+                    # Unexpected error
+                    logger.exception(f"Unexpected error in client {client_addr}: {e}")
+                    response_data = RuntimeError("Internal server error")
 
                 # 3. Encode and send the response
                 response_bytes = self.protocol.encode_response(response_data)
