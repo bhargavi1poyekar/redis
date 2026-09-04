@@ -21,14 +21,34 @@ PORT = 6380
 async def send_command(host: str, port: int, command: list):
     """Send a Redis command and print the response."""
     protocol = RESPProtocol()
-    encoded = protocol.encode_command(command)  # instead of encode_response
 
     reader, writer = await asyncio.open_connection(host, port)
 
+    encoded = protocol.encode_command(command)
     writer.write(encoded)
     await writer.drain()
 
-    # Parse the server's response (any RESP type)
+    # SUBSCRIBE must keep the connection alive
+    if command[0].upper() == b"SUBSCRIBE":
+        # Read subscription confirmation
+        response = await protocol.parse_value(reader)
+        print(f"Response: {response}")
+
+        print("Subscribed. Waiting for messages...")
+
+        try:
+            while True:
+                response = await protocol.parse_value(reader)
+                print(f"Message: {response}")
+        except (EOFError, asyncio.CancelledError):
+            print("Subscriber connection closed")
+        finally:
+            writer.close()
+            await writer.wait_closed()
+
+        return
+
+    # Normal request/response commands
     response = await protocol.parse_value(reader)
     print(f"Response: {response}")
 

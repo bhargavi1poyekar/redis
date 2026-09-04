@@ -7,6 +7,8 @@ import sys
 
 from .persistence import AOFLogger
 from .server import RedisServer
+from .pubsub import PubSub
+from .storage import Storage
 
 # Configure logging for production‑style output
 logging.basicConfig(
@@ -44,7 +46,8 @@ async def main():
     )
 
     await aof.start()
-    server = RedisServer(host="127.0.0.1", port=6380, aof=aof)
+    pubsub = PubSub()
+    server = RedisServer(host="127.0.0.1", port=6380, aof=aof, pubsub=pubsub)
 
     try:
         await aof.replay(server.command_handler)

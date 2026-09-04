@@ -187,6 +187,8 @@ class RESPProtocol:
         """Encode a list as a RESP array."""
         parts = [f"*{len(items)}\r\n".encode('utf-8')]
         for item in items:
+            # Debug: print type and value
+            print(f"[DEBUG] Encoding item: {item} (type: {type(item).__name__})")
             parts.append(self.encode_response(item))
         return b"".join(parts)
 
