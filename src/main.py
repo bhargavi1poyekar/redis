@@ -16,15 +16,39 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
+async def auto_rewrite_monitor(aof: AOFLogger, storage: Storage, interval: int = 30):
+    """
+    Background task: check AOF file size and trigger rewrite if needed.
+    """
+    logger.info(f"Auto-rewrite monitor started (interval={interval}s)")
+    while True:
+        try:
+            await asyncio.sleep(interval)
+            if aof._should_auto_rewrite():
+                logger.info("Auto-rewrite triggered by size/growth condition")
+                await aof.rewrite(storage)
+        except asyncio.CancelledError:
+            logger.info("Auto-rewrite monitor cancelled")
+            break
+        except Exception as e:
+            logger.error(f"Error in auto-rewrite monitor: {e}")
 
 async def main():
     """Set up and run the server."""
-    aof = AOFLogger("aof.log", enabled=True, fsync=False)
+    aof = AOFLogger(
+        "aof.log", 
+        enabled=True, 
+        fsync=False,
+        auto_rewrite_min_size=10 * 1024 * 1024,   # 10 MB
+        auto_rewrite_percentage=100,
+    )
+
     await aof.start()
     server = RedisServer(host="127.0.0.1", port=6380, aof=aof)
 
     try:
         await aof.replay(server.command_handler)
+        monitor_task = asyncio.create_task(auto_rewrite_monitor(aof, server.storage, interval=30))
         await server.start()
         logger.info("Server started. Press Ctrl+C to stop.")
         await server.serve_forever()
@@ -33,6 +57,13 @@ async def main():
     except KeyboardInterrupt:
         logger.info("Keyboard interrupt received.")
     finally:
+        # Cancel the monitor first
+        monitor_task.cancel()
+        try:
+            await monitor_task
+        except asyncio.CancelledError:
+            pass
+        
         server.close()
         await aof.stop()
         # Give pending tasks a moment to clean up

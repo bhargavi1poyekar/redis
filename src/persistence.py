@@ -26,13 +26,26 @@ class AOFLogger:
     Commands are queued and written to file by a dedicated task.
     On startup, replay() reads the file and executes all commands.
     """
-    def __init__(self, filepath: str = "aof.log", enabled: bool = True, fsync: bool = False):
+    def __init__(
+        self, 
+        filepath: str = "aof.log", 
+        enabled: bool = True, 
+        fsync: bool = False,
+        auto_rewrite_min_size: int = 10 * 1024 * 1024,   
+        auto_rewrite_percentage: int = 100,  
+    ):
         self.filepath = filepath
         self.enabled = enabled
         self.fsync = fsync
         self.protocol = RESPProtocol()
         self._write_queue = asyncio.Queue()
         self._writer_task: Optional[asyncio.Task] = None
+
+        # Auto-rewrite configuration
+        self.auto_rewrite_min_size = auto_rewrite_min_size
+        self.auto_rewrite_percentage = auto_rewrite_percentage
+        # Initialize last rewrite size as the current file size.
+        self._last_rewrite_size = self._get_file_size()
 
     async def start(self):
         """Start the background writer task."""
@@ -141,7 +154,33 @@ class AOFLogger:
         except Exception as e:
             logger.error(f"Failed to replay AOF: {e}")
             return 0
+        
+    def _get_file_size(self) -> int:
+            """Return the current size of the AOF file in bytes."""
+            try:
+                return os.path.getsize(self.filepath)
+            except OSError:
+                return 0
+    
+    def _should_auto_rewrite(self) -> bool:
+        """
+        Check if the AOF file has grown enough to trigger an automatic rewrite.
 
+        Conditions (matching Redis behavior):
+        1. Current file size >= auto_rewrite_min_size
+        2. Current file size > last_rewrite_size * (1 + auto_rewrite_percentage / 100)
+        """
+        current_size = self._get_file_size()
+
+        # Condition 1: Minimum size threshold
+        min_condition = current_size >= self.auto_rewrite_min_size
+
+        # Condition 2: Growth percentage threshold
+        # If we haven't rewritten yet, last_rewrite_size is the initial file size.
+        growth_condition = current_size > self._last_rewrite_size * (1 + self.auto_rewrite_percentage / 100.0)
+
+        return min_condition and growth_condition
+    
     async def rewrite(self, storage) -> int:
         """
         Rewrite the AOF file by dumping the current in‑memory dataset.
@@ -202,6 +241,7 @@ class AOFLogger:
             # 6. Atomically replace the old file with the new one
             import os
             os.replace(temp_path, self.filepath)
+            self._last_rewrite_size = self._get_file_size()
             logger.info(f"AOF rewrite complete: {count} commands written to {self.filepath}")
 
         except Exception as e:
@@ -213,3 +253,5 @@ class AOFLogger:
         # 7. Restart the writer
         await self.start()
         return count
+
+    
