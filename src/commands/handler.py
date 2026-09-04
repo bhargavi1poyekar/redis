@@ -4,9 +4,10 @@ from .set_commands import SetCommands
 
 
 class CommandHandler:
-    def __init__(self, storage):
+    def __init__(self, storage, aof=None):
         self.storage = storage
-        self.string = StringCommands(storage)
+        self.aof = aof
+        self.string = StringCommands(storage, aof)
         self.list = ListCommands(storage)
         self.set = SetCommands(storage)
 
@@ -34,6 +35,7 @@ class CommandHandler:
             b"SREM": self.set.do_srem,
             b"SMEMBERS": self.set.do_smembers,
             b"SISMEMBER": self.set.do_sismember,
+            b"REWRITEAOF": self.string.do_rewriteaof,
         }
 
     async def execute(self, command_parts: list[bytes], skip_aof: bool = False):

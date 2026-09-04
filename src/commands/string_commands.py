@@ -3,8 +3,9 @@ from typing import List
 
 
 class StringCommands:
-    def __init__(self, storage):
+    def __init__(self, storage, aof=None):
         self.storage = storage
+        self.aof = aof
 
     async def do_set(self, *args: bytes) -> str:
         """
@@ -91,3 +92,13 @@ class StringCommands:
 
     async def do_ttl(self, key: bytes) -> int:
         return self.storage.get_ttl(key)
+
+    async def do_rewriteaof(self) -> str:
+        """Rewrite the AOF file (compact the log)."""
+        # We need a reference to the AOF logger.
+        # The easiest way is to pass it during initialization.
+        # We'll modify CommandHandler to accept an AOF logger.
+        if self.aof is None:
+            raise ValueError("AOF is not enabled")
+        count = await self.aof.rewrite(self.storage)
+        return f"OK (rewrote {count} commands)"

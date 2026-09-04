@@ -2,7 +2,7 @@
 Main Storage facade that combines String, List, and Set stores.
 """
 import time
-from typing import Optional, List, Dict, Set
+from typing import Optional, List, Dict, Set, Any
 
 from .data_store import DataStore
 from .string_store import StringStore
@@ -78,3 +78,7 @@ class Storage:
 
     def sismember(self, key: bytes, member: bytes) -> bool:
         return self.set_store.sismember(key, member)
+    
+    def get_all_entries(self) -> Dict[bytes, tuple[Any, Optional[float]]]:
+        """Return all stored data for AOF rewriting."""
+        return self._data_store.get_all_entries()

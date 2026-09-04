@@ -3,6 +3,7 @@ Append-Only File (AOF) persistence for MyRedis.
 Writes all write commands to a log file for crash recovery.
 """
 
+import time
 import asyncio
 import logging
 import os
@@ -140,3 +141,75 @@ class AOFLogger:
         except Exception as e:
             logger.error(f"Failed to replay AOF: {e}")
             return 0
+
+    async def rewrite(self, storage) -> int:
+        """
+        Rewrite the AOF file by dumping the current in‑memory dataset.
+        This compacts the log to the minimum set of commands needed to restore state.
+        Returns the number of commands written to the new AOF.
+        """
+        if not self.enabled:
+            return 0
+
+        logger.info("Starting AOF rewrite...")
+
+        # 1. Flush any pending writes and stop the writer
+        await self.flush()
+        await self.stop()
+
+        # 2. Get a snapshot of all data
+        all_data = storage.get_all_entries()
+        now = time.time()
+        temp_path = self.filepath + ".tmp"
+
+        # 3. Generate the commands to reconstruct the dataset
+        commands_to_write = []
+
+        for key, (value, expiry) in all_data.items():
+            # Determine type and generate appropriate command
+            if isinstance(value, bytes):
+                # String
+                commands_to_write.append([b"SET", key, value])
+            elif isinstance(value, list):
+                # List: use RPUSH to reconstruct in order
+                # But we need to push them in the correct order.
+                # If we RPUSH each element, we get the exact list.
+                if value:
+                    commands_to_write.append([b"RPUSH", key] + value)
+            elif isinstance(value, set):
+                # Set: use SADD
+                if value:
+                    commands_to_write.append([b"SADD", key] + list(value))
+            else:
+                logger.warning(f"Skipping unsupported data type for key {key}: {type(value)}")
+                continue
+
+            # 4. Add EXPIRE if TTL is set and still valid
+            if expiry is not None and expiry > now:
+                ttl = int(expiry - now)
+                if ttl > 0:
+                    commands_to_write.append([b"EXPIRE", key, str(ttl).encode()])
+
+        # 5. Write all commands to the temporary file in RESP format
+        count = 0
+        try:
+            with open(temp_path, "wb") as f:
+                for cmd_parts in commands_to_write:
+                    encoded = self.protocol.encode_command(cmd_parts)
+                    f.write(encoded)
+                    count += 1
+
+            # 6. Atomically replace the old file with the new one
+            import os
+            os.replace(temp_path, self.filepath)
+            logger.info(f"AOF rewrite complete: {count} commands written to {self.filepath}")
+
+        except Exception as e:
+            logger.error(f"AOF rewrite failed: {e}")
+            # Restart the writer even on failure
+            await self.start()
+            return 0
+
+        # 7. Restart the writer
+        await self.start()
+        return count

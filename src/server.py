@@ -21,15 +21,21 @@ class RedisServer:
     and dispatches commands (currently just echoes +OK).
     """
 
-    def __init__(self, host: str = "127.0.0.1", port: int = 6380, aof=None):
+    def __init__(
+            self, 
+            host: str = "127.0.0.1", 
+            port: int = 6380, 
+            aof=None
+        ):
+
         self.host = host
         self.port = port
         self.protocol = RESPProtocol()
 
         # State to be added later:
         self.storage = Storage()
-        self.command_handler = CommandHandler(self.storage)
         self.aof = aof
+        self.command_handler = CommandHandler(self.storage, self.aof)
         self._server: Optional[asyncio.Server] = None
         self._cleanup_task: Optional[asyncio.Task] = None
 
