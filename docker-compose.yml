@@ -1,0 +1,25 @@
+version: '3.8'
+
+services:
+  redis:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: myredis
+    ports:
+      - "6380:6380"
+    volumes:
+      # Mount AOF file for persistence
+      - ./aof.log:/app/aof.log
+      # Mount data directory (optional)
+      - ./data:/app/data
+    environment:
+      - PYTHONUNBUFFERED=1
+    restart: unless-stopped
+    command: ["python", "-m", "src.main"]
+    # Optional: health check
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; s=socket.socket(); s.connect(('localhost', 6380)); s.close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
