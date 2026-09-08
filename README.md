@@ -4,184 +4,972 @@
 [![AsyncIO](https://img.shields.io/badge/asyncio-✔-green.svg)](https://docs.python.org/3/library/asyncio.html)
 [![Tests](https://img.shields.io/badge/tests-80%2B%20passing-brightgreen)](https://github.com/yourusername/my-redis)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Docker](https://img.shields.io/badge/docker-✔-blue.svg)](https://www.docker.com/)
 
-**A production‑ready, Redis‑compatible in‑memory database server built from scratch using Python and AsyncIO.**
+**A production-ready, Redis-compatible in-memory database server built from scratch using Python and AsyncIO.**
 
-This project demonstrates deep understanding of network programming, asynchronous I/O, protocol design, system architecture, and data structure implementation. It is designed to be **resume‑worthy** – a tangible showcase of backend systems engineering skills.
+This project demonstrates hands-on understanding of network programming, asynchronous I/O, protocol design, system architecture, data structures, persistence, pub/sub, eviction, monitoring, containerization, and performance benchmarking.
 
----
-
-## Why This Project?
-
-In today’s cloud‑native world, understanding **how databases work under the hood** separates strong backend engineers from the rest. This implementation covers:
-
-- **TCP networking** – handling concurrent clients with non‑blocking I/O.
-- **RESP protocol** – the wire protocol used by Redis, with full streaming parser/encoder.
-- **Async programming** – leveraging Python’s `asyncio` for high concurrency.
-- **In‑memory storage** – with TTL, expiration, lazy cleanup, and background eviction.
-- **Multiple data structures** – strings, lists, and sets with full command support.
-- **Command routing** – using a registry pattern for extensibility.
-- **Persistence** – Append‑Only File (AOF) support (Phase 6, planned).
-- **Pub/Sub** – real‑time message broadcasting (Phase 7, planned).
-- **Docker** – containerised deployment (Phase 10, planned).
-- **Benchmarking** – performance tuning with metrics (Phase 11, planned).
-
-By building this, I’ve gained hands‑on experience that directly translates to building scalable microservices, caching layers, and distributed systems.
+> **Note:** This is an educational Redis-compatible implementation, not a replacement for production Redis.
 
 ---
 
-## Features (Current & Planned)
+## 🚀 Why This Project?
 
-### ✅ Completed
-- **Asynchronous TCP server** using `asyncio.start_server`.
-- **Full RESP parser & encoder** – handles all data types (Simple Strings, Errors, Integers, Bulk Strings, Arrays) with robust streaming/partial packet handling.
-- **Concurrent client handling** – event‑loop based, no blocking, with backpressure via `drain()`.
-- **Comprehensive test suite** – **80+ passing tests** (unit + integration) using `pytest‑asyncio`.
-- **Production‑grade code** – type hints, docstrings, logging, OOP design, and clean architecture.
-- **Core commands**:
-  - **Strings**: `SET`, `GET`, `DEL`, `EXISTS`, `INCR`, `DECR`, `MSET`, `MGET`, `PING`.
-  - **TTL**: `EXPIRE`, `TTL`, lazy expiration, background cleanup (every 5 seconds).
-- **Data structures**:
-  - **Lists**: `LPUSH`, `RPUSH`, `LPOP`, `RPOP`, `LRANGE`.
-  - **Sets**: `SADD`, `SREM`, `SMEMBERS`, `SISMEMBER`.
-- **Refactored architecture** – type‑specific stores (StringStore, ListStore, SetStore) and command groups for maintainability.
+Building a database server from scratch is a practical way to understand what happens underneath backend systems and caching infrastructure.
 
-### In Progress
-- **Persistence** – Append‑Only File (AOF) with crash recovery (Phase 6).
+MyRedis covers:
 
-### Roadmap
-- **Phase 6**: Persistence (AOF).
-- **Phase 7**: Pub/Sub (`SUBSCRIBE`, `PUBLISH`).
-- **Phase 8**: LRU eviction on memory limit.
-- **Phase 9**: Monitoring (`INFO`, metrics endpoint).
-- **Phase 10**: Dockerisation.
-- **Phase 11**: Benchmarking and performance optimisation.
+- **TCP networking** – handling concurrent clients with non-blocking I/O.
+- **RESP protocol** – streaming request/response parsing and encoding.
+- **Async programming** – using Python `asyncio` for concurrent client handling.
+- **In-memory storage** – strings, lists, sets, TTL, and expiration.
+- **Command routing** – registry-based command dispatch.
+- **Persistence** – Append-Only File (AOF) persistence and rewriting.
+- **Pub/Sub** – real-time message broadcasting between clients.
+- **LRU eviction** – memory-aware least-recently-used key eviction.
+- **Monitoring** – command and server metrics through `INFO`.
+- **Docker** – containerized deployment with security-oriented configuration.
+- **Benchmarking** – throughput and latency measurement.
+
+
 
 ---
 
-## 🛠️ Technology Stack
+# Features
 
-| Component          | Technology                               |
-|--------------------|------------------------------------------|
-| Language           | Python 3.9+                              |
-| I/O Framework      | AsyncIO (native)                         |
-| Networking         | TCP sockets (`asyncio.StreamReader/Writer`) |
-| Protocol           | RESP (REdis Serialization Protocol)      |
-| Testing            | pytest, pytest‑asyncio                   |
-| Containerisation   | Docker / docker‑compose (planned)        |
-| Monitoring         | Prometheus / custom metrics (planned)    |
+| Phase | Description | 
+|---|---|
+| 1 | TCP Server & Async I/O 
+| 2 | RESP Protocol
+| 3 | Core Commands (Strings) 
+| 4 | TTL & Expiration 
+| 5 | Data Structures (Lists & Sets) 
+| 6 | Persistence (AOF) 
+| 7 | Pub/Sub 
+| 8 | AOF Rewrite (Manual + Auto) 
+| 9 | LRU Eviction 
+| 10 | Monitoring & Metrics 
+| 11 | Docker 
+| 12 | Benchmarking 
+
+## Supported Commands
+
+| Category | Commands |
+|---|---|
+| **Strings** | `SET`, `GET`, `DEL`, `EXISTS`, `INCR`, `DECR`, `MSET`, `MGET`, `PING` |
+| **TTL** | `EXPIRE`, `TTL` |
+| **Lists** | `LPUSH`, `RPUSH`, `LPOP`, `RPOP`, `LRANGE` |
+| **Sets** | `SADD`, `SREM`, `SMEMBERS`, `SISMEMBER` |
+| **Pub/Sub** | `SUBSCRIBE`, `PUBLISH`, `UNSUBSCRIBE` |
+| **Persistence** | `REWRITEAOF` |
+| **Monitoring** | `INFO` |
 
 ---
 
-## Project Structure
+# Technology Stack
 
-redis/
+| Component | Technology |
+|---|---|
+| Language | Python 3.9+ |
+| I/O Framework | AsyncIO |
+| Networking | TCP sockets via `asyncio.StreamReader` / `StreamWriter` |
+| Protocol | RESP (REdis Serialization Protocol) |
+| Testing | pytest, pytest-asyncio |
+| Containerization | Docker / Docker Compose |
+| Benchmarking | Custom Python benchmark scripts |
+| Storage | Python in-memory data structures |
+| Persistence | Append-Only File (AOF) |
+
+---
+
+# System Architecture
+
+```text
+                              ┌──────────────────────┐
+                              │       Clients        │
+                              │ redis-cli / apps     │
+                              └──────────┬───────────┘
+                                         │
+                                  TCP / RESP
+                                         │
+                                         ▼
+                         ┌────────────────────────────┐
+                         │       RedisServer          │
+                         │ asyncio TCP acceptor       │
+                         │ concurrent client loops    │
+                         └─────────────┬──────────────┘
+                                       │
+                                       ▼
+                         ┌────────────────────────────┐
+                         │       RESPProtocol         │
+                         │ Decode → Command → Encode  │
+                         └─────────────┬──────────────┘
+                                       │
+                                       ▼
+                         ┌────────────────────────────┐
+                         │      CommandHandler        │
+                         │       Registry / Router    │
+                         └───────┬─────────┬──────────┘
+                                 │         │
+                    ┌────────────┘         └────────────┐
+                    ▼                                   ▼
+          ┌───────────────────┐               ┌───────────────────┐
+          │ String Commands   │               │ List / Set        │
+          │ SET / GET / INCR  │               │ Commands          │
+          └─────────┬─────────┘               └─────────┬─────────┘
+                    │                                   │
+                    └─────────────────┬─────────────────┘
+                                      ▼
+                         ┌────────────────────────────┐
+                         │          Storage           │
+                         │          Facade            │
+                         └─────────────┬──────────────┘
+                                       │
+                    ┌──────────────────┼──────────────────┐
+                    ▼                  ▼                  ▼
+             ┌───────────┐     ┌────────────┐     ┌────────────┐
+             │ DataStore │     │StringStore │     │List / Set  │
+             │ Dict + TTL│     │ Operations │     │   Stores    │
+             └─────┬─────┘     └────────────┘     └────────────┘
+                   │
+                   ├───────────────┐
+                   ▼               ▼
+          ┌────────────────┐  ┌─────────────────┐
+          │ LRU Eviction   │  │ TTL / Expiration│
+          │ Policy         │  │ Cleanup         │
+          └────────────────┘  └─────────────────┘
+
+                   ┌─────────────────────────────┐
+                   │       Persistence           │
+                   │ AOF Writer + AOF Rewrite    │
+                   └──────────────┬──────────────┘
+                                  │
+                                  ▼
+                             AOF File
+
+                   ┌─────────────────────────────┐
+                   │        Monitoring            │
+                   │ MetricsCollector / INFO      │
+                   └─────────────────────────────┘
+
+                   ┌─────────────────────────────┐
+                   │          Pub/Sub             │
+                   │ Channel subscriptions       │
+                   │ + message broadcasting      │
+                   └─────────────────────────────┘
+```
+
+## Request Flow
+
+```text
+Client
+  │
+  │ TCP
+  ▼
+RedisServer
+  │
+  │ RESP bytes
+  ▼
+RESPProtocol
+  │
+  │ Parsed command
+  ▼
+CommandHandler
+  │
+  │ Dispatch
+  ▼
+Command implementation
+  │
+  ▼
+Storage
+  │
+  ├── DataStore
+  ├── TTL
+  └── Eviction
+  │
+  ▼
+Response encoded as RESP
+  │
+  ▼
+Client
+```
+
+---
+
+# Architecture Deep-Dive
+
+## 1. RESP Protocol Layer
+
+**File:** `src/protocol.py`
+
+`RESPProtocol` converts raw TCP bytes into structured commands and encodes server responses back into RESP.
+
+### Responsibilities
+
+- Parse RESP commands.
+- Encode server responses.
+- Support streaming reads.
+- Handle partial TCP packets.
+- Parse nested RESP arrays.
+- Separate command encoding from response encoding.
+
+The implementation uses:
+
+```python
+reader.readexactly()
+reader.readline()
+```
+
+These operations allow the coroutine to suspend while waiting for additional network data instead of blocking the event loop.
+
+---
+
+## 2. Storage Layer
+
+**Directory:** `src/storage/`
+
+The storage layer contains a low-level data store, type-specific stores, and a facade.
+
+### `DataStore`
+
+Responsible for:
+
+- Maintaining the underlying dictionary.
+- Storing values and expiration metadata.
+- TTL handling.
+- Expired-key cleanup.
+
+### `StringStore`
+
+Implements:
+
+- `SET`
+- `GET`
+- `DEL`
+- `EXISTS`
+- `INCR`
+- `DECR`
+- `MSET`
+- `MGET`
+
+### `ListStore`
+
+Implements:
+
+- `LPUSH`
+- `RPUSH`
+- `LPOP`
+- `RPOP`
+- `LRANGE`
+
+### `SetStore`
+
+Implements:
+
+- `SADD`
+- `SREM`
+- `SMEMBERS`
+- `SISMEMBER`
+
+Each type-specific store handles the operations associated with its data type and raises `TypeError` for incorrect type access.
+
+### `Storage`
+
+Acts as the facade over the individual stores, keeping command handlers independent of internal storage details.
+
+---
+
+# TTL & Expiration
+
+Keys can have an expiration timestamp.
+
+The system uses two mechanisms:
+
+### Lazy expiration
+
+When a key is accessed, its expiration state can be checked and an expired key removed.
+
+### Background cleanup
+
+The server periodically performs proactive cleanup of expired keys.
+
+Current background cleanup interval:
+
+```text
+5 seconds
+```
+
+This combination prevents expired keys from remaining indefinitely while avoiding a full expiration scan on every command.
+
+---
+
+# 🗑️ LRU Eviction
+
+**File:** `src/eviction.py`
+
+MyRedis implements an LRU eviction policy using Python dictionary insertion ordering.
+
+Conceptually:
+
+```text
+Oldest / Least Recently Used
+              ↓
+key1 → key2 → key3 → key4
+                          ↑
+                   Most Recently Used
+```
+
+When a key is accessed, its position is updated:
+
+```text
+Before:
+key1 → key2 → key3
+
+GET key1
+
+After:
+key2 → key3 → key1
+```
+
+When estimated memory exceeds the configured maximum, keys are removed starting from the least recently used entry.
+
+### Memory accounting
+
+Memory usage is estimated rather than attempting to reproduce Redis's allocator-level memory accounting.
+
+Conceptually:
+
+```text
+estimated memory =
+    key size
+  + value size
+  + estimated object overhead
+```
+
+### Eviction timing
+
+For memory-increasing operations:
+
+```text
+Mutation
+   ↓
+Store the new data
+   ↓
+Update memory usage
+   ↓
+Check max memory
+   ↓
+Evict LRU keys if required
+```
+
+This allows the eviction policy to see the newly inserted or expanded data.
+
+---
+
+# Persistence
+
+**File:** `src/persistence.py`
+
+MyRedis uses an **Append-Only File (AOF)** for persistence.
+
+Write commands are recorded so the in-memory state can be reconstructed after restart.
+
+## Background Writer
+
+An `asyncio.Queue` is used to decouple command processing from disk writes.
+
+```text
+Client
+  │
+  ▼
+Write command
+  │
+  ├──────────────► Storage
+  │
+  └──────────────► asyncio.Queue
+                         │
+                         ▼
+                    AOF Writer
+                         │
+                         ▼
+                       Disk
+```
+
+This prevents normal command processing from synchronously waiting for every disk write.
+
+---
+
+# AOF Rewrite
+
+Over time an AOF can become much larger than necessary because it contains command history rather than only the current state.
+
+MyRedis supports:
+
+- Manual `REWRITEAOF`
+- Automatic AOF rewriting
+
+Automatic rewriting is triggered based on:
+
+- Minimum AOF size.
+- Percentage growth from the previous rewrite.
+
+Conceptually:
+
+```text
+Large AOF
+   │
+   │ REWRITEAOF
+   ▼
+Current in-memory state
+   │
+   ▼
+Compact AOF
+```
+
+---
+
+# Pub/Sub
+
+MyRedis supports basic Redis-style publish/subscribe:
+
+```text
+SUBSCRIBE
+PUBLISH
+UNSUBSCRIBE
+```
+
+Conceptually:
+
+```text
+                ┌──────────────┐
+                │  Publisher   │
+                └──────┬───────┘
+                       │
+                  PUBLISH news
+                       │
+                       ▼
+                ┌──────────────┐
+                │   Pub/Sub    │
+                │    Manager   │
+                └───┬──────┬───┘
+                    │      │
+                    ▼      ▼
+                 Client  Client
+                   A       B
+```
+
+Clients subscribed to a channel receive published messages.
+
+---
+
+# Monitoring & Metrics
+
+**File:** `src/metrics.py`
+
+`MetricsCollector` tracks:
+
+- Connected clients.
+- Commands processed.
+- Cache hits.
+- Cache misses.
+- Server uptime.
+- Per-command call counts.
+
+The `INFO` command exposes these metrics in a Redis-compatible multi-line format.
+
+---
+
+# Server & Async I/O
+
+**File:** `src/server.py`
+
+`RedisServer` accepts TCP connections and creates an asynchronous client loop for each connection.
+
+```text
+                    RedisServer
+                         │
+             ┌───────────┼───────────┐
+             ▼           ▼           ▼
+          Client 1    Client 2    Client 3
+             │           │           │
+          asyncio     asyncio     asyncio
+          coroutine   coroutine   coroutine
+```
+
+The server also uses:
+
+```python
+await writer.drain()
+```
+
+to provide backpressure when writing responses.
+
+---
+
+# Command Routing
+
+**Directory:** `src/commands/`
+
+Commands are registered through a dictionary-based registry.
+
+Conceptually:
+
+```python
+COMMANDS = {
+    "GET": get_handler,
+    "SET": set_handler,
+    "LPUSH": lpush_handler,
+    "SADD": sadd_handler,
+}
+```
+
+The `CommandHandler`:
+
+1. Receives a parsed command.
+2. Looks up the command in the registry.
+3. Dispatches it to the appropriate handler.
+4. Returns the result to the server.
+
+This makes adding commands easier without creating a large conditional chain.
+
+---
+
+# Project Structure
+
+```text
+my-redis/
+│
 ├── src/
 │   ├── __init__.py
-│   ├── main.py                 # Entry point
-│   ├── server.py               # RedisServer (TCP acceptor)
-│   ├── protocol.py             # RESPProtocol (parser/encoder)
+│   ├── main.py
+│   ├── server.py
+│   ├── protocol.py
+│   ├── pubsub.py
+│   ├── persistence.py
+│   ├── metrics.py
+│   ├── eviction.py
 │   │
 │   ├── storage/
 │   │   ├── __init__.py
-│   │   ├── data_store.py       # Low-level dict + TTL
-│   │   ├── string_store.py     # String operations
-│   │   ├── list_store.py       # List operations
-│   │   ├── set_store.py        # Set operations
-│   │   └── storage.py          # Facade combining all stores
+│   │   ├── data_store.py
+│   │   ├── string_store.py
+│   │   ├── list_store.py
+│   │   ├── set_store.py
+│   │   └── storage.py
 │   │
 │   └── commands/
 │       ├── __init__.py
-│       ├── handler.py          # Command registry + router
-│       ├── string_commands.py  # Handlers for string commands
-│       ├── list_commands.py    # Handlers for list commands
-│       └── set_commands.py     # Handlers for set commands
+│       ├── handler.py
+│       ├── string_commands.py
+│       ├── list_commands.py
+│       └── set_commands.py
 │
 ├── tests/
 │   ├── __init__.py
-│   ├── conftest.py             # Fixtures (server, client, storage)
-│   ├── test_protocol.py        # RESP unit tests
-│   ├── test_server.py          # Integration tests (TCP)
-│   ├── test_storage.py         # Storage unit tests
-│   ├── test_commands.py        # Command handler unit tests
-│   ├── test_ttl.py             # TTL/expiration tests
-│   ├── test_lists.py           # List command tests
-│   └── test_sets.py            # Set command tests
+│   ├── conftest.py
+│   ├── test_protocol.py
+│   ├── test_server.py
+│   ├── test_storage.py
+│   ├── test_commands.py
+│   ├── test_ttl.py
+│   ├── test_lists.py
+│   ├── test_sets.py
+│   ├── test_pubsub.py
+│   ├── test_aof.py
+│   ├── test_eviction.py
+│   └── test_metrics.py
 │
+├── benchmark_results/
+├── benchmark.py
+├── benchmark_suite.py
 ├── requirements.txt
-├── Dockerfile                  # Planned
-├── docker-compose.yml          # Planned
+├── Dockerfile
+├── docker-compose.yml
+├── .dockerignore
 └── README.md
+```
 
 ---
 
-## Getting Started
+# Testing
 
-### Prerequisites
-- Python 3.9 or higher
-- `pip` (or `venv`)
+The project uses:
 
-### Installation
+- `pytest`
+- `pytest-asyncio`
+
+Run the complete test suite:
 
 ```bash
-# Clone the repository
+pytest -v tests/
+```
+
+The project currently targets:
+
+```text
+80+ tests
+```
+
+Tests cover:
+
+- RESP parsing and encoding.
+- TCP server behavior.
+- Storage operations.
+- Command routing.
+- TTL and expiration.
+- Lists.
+- Sets.
+- Pub/Sub.
+- AOF persistence.
+- LRU eviction.
+- Metrics.
+
+---
+
+# Getting Started
+
+## Prerequisites
+
+- Python 3.9+
+- `pip`
+- `venv` recommended
+- Optional: Docker / Docker Compose
+- Optional: `redis-cli` for compatibility testing
+
+## Installation
+
+```bash
 git clone https://github.com/yourusername/my-redis.git
 cd my-redis
-
-# Create a virtual environment (optional but recommended)
-python -m venv venv
-source venv/bin/activate   # On Windows: venv\Scripts\activate
-
-# Install dependencies
-pip install -r requirements.txt
-
-python -m src.main
-
 ```
 
-### Connecting with redis‑cli
+### Linux / macOS
 
 ```bash
-
-redis-cli -p 6380
-127.0.0.1:6380> PING
-OK  # (currently replies +OK to any command)
-
+python -m venv venv
+source venv/bin/activate
 ```
 
-## Architecture Deep-Dive
+### Windows
 
-### 1. RESP Protocol Layer (`protocol.py`)
+```powershell
+python -m venv venv
+venv\Scripts\activate
+```
 
-- **`RESPProtocol`** class handles all encoding and decoding.
-- **Streaming support**: Uses `reader.readexactly()` and `reader.readline()`, which suspend coroutines until the required bytes arrive—making them suitable for handling partial TCP packets.
-- **Recursive array parsing**: Supports nested RESP arrays.
-- **Separation of responsibilities**:
-  - `encode_command()` for client commands using bulk strings.
-  - `encode_response()` for server replies.
+Install dependencies:
 
----
-
-### 2. Storage Layer (`storage/`)
-
-- **`DataStore`** – Low-level dictionary storage with TTL timestamps and expiration logic.
-- **`StringStore`**, **`ListStore`**, and **`SetStore`** – Type-specific operations. Each raises a `TypeError` when an operation is attempted on the wrong data type.
-- **`Storage`** – A facade that combines all stores and exposes a unified public API.
+```bash
+pip install -r requirements.txt
+```
 
 ---
 
-### 3. Command Layer (`commands/`)
+#  Running the Server
 
-- **Registry pattern** – Commands are mapped to handlers through a dictionary, making the command system extensible.
-- **`StringCommands`**, **`ListCommands`**, and **`SetCommands`** – Groups of command handlers organized by data type.
-- **`CommandHandler`** – The central router that looks up commands and dispatches them to the appropriate handler.
+```bash
+python -m src.main
+```
+
+Example output:
+
+```text
+2026-... [INFO] src.server: MyRedis listening on 127.0.0.1:6380
+2026-... [INFO] src.main: Server started. Press Ctrl+C to stop.
+```
 
 ---
 
-### 4. Server Layer (`server.py`)
+# Connecting with redis-cli
 
-- **`RedisServer`** – Owns the TCP socket and spawns a coroutine for each connected client.
-- Each client loop follows this flow:
+```bash
+redis-cli -p 6380
+```
 
-  ```text
-  Parse Command → Execute Command → Encode Response → Send Response
+Example:
+
+```text
+127.0.0.1:6380> PING
+PONG
+
+127.0.0.1:6380> SET foo bar
+OK
+
+127.0.0.1:6380> GET foo
+"bar"
+
+127.0.0.1:6380> LPUSH mylist a b c
+(integer) 3
+
+127.0.0.1:6380> LRANGE mylist 0 -1
+1) "c"
+2) "b"
+3) "a"
+
+127.0.0.1:6380> SADD myset x y z
+(integer) 3
+
+127.0.0.1:6380> SMEMBERS myset
+1) "x"
+2) "y"
+3) "z"
+```
+
+---
+
+# Docker
+
+## Build
+
+```bash
+docker build -t myredis .
+```
+
+## Run
+
+```bash
+docker run -p 6380:6380 myredis
+```
+
+## Docker Compose
+
+```bash
+docker-compose up -d
+```
+
+View logs:
+
+```bash
+docker-compose logs -f
+```
+
+Stop:
+
+```bash
+docker-compose down
+```
+
+The AOF file is mounted as a volume so persisted data can survive container restarts.
+
+---
+
+# Benchmarking
+
+## Single benchmark
+
+```bash
+python benchmark.py --mode mixed --clients 10 --requests 100
+```
+
+## Full benchmark suite
+
+```bash
+python benchmark_suite.py
+```
+
+Example:
+
+```text
+============================================================
+BENCHMARK RESULTS
+============================================================
+
+Overview:
+  Mode:              MIXED
+  Clients:           10
+  Total Requests:    1000
+  Total Duration:    0.85s
+
+Throughput:
+  Requests/sec:      1176.47
+
+Latency (seconds):
+  Min:               0.000245
+  Avg:               0.008234
+  P50 (median):      0.007890
+  P95:               0.015432
+  P99:               0.021345
+  P99.9:             0.032100
+  Max:               0.045678
+
+============================================================
+```
+
+Benchmark results can be stored under:
+
+```text
+benchmark_results/
+```
+
+---
+
+# Engineering Concepts Demonstrated
+
+### Networking
+
+- TCP connections.
+- Streaming data.
+- Partial packet handling.
+- Concurrent clients.
+- Backpressure.
+
+### Async Programming
+
+- Python `asyncio`.
+- Coroutines.
+- Non-blocking I/O.
+- Background tasks.
+- Async queues.
+
+### Data Structures
+
+- Dictionaries.
+- Lists.
+- Sets.
+- LRU ordering.
+- TTL metadata.
+
+### Database Concepts
+
+- In-memory storage.
+- Expiration.
+- Persistence.
+- Log rewriting.
+- Memory limits.
+- Eviction policies.
+
+### Distributed-System Foundations
+
+Although MyRedis is currently a single-node database, it provides a foundation for exploring:
+
+- Caching.
+- Client/server architecture.
+- Pub/Sub.
+- Persistence.
+- Concurrency.
+- Backpressure.
+- Failure recovery.
+
+---
+
+# Example End-to-End Flow
+
+A simple `SET` request illustrates how the components interact:
+
+```text
+redis-cli
+   │
+   │ SET user:1 Bhargavi
+   ▼
+TCP connection
+   │
+   ▼
+RedisServer
+   │
+   ▼
+RESPProtocol
+   │
+   │ ["SET", "user:1", "Bhargavi"]
+   ▼
+CommandHandler
+   │
+   ▼
+StringCommands
+   │
+   ▼
+Storage
+   │
+   ▼
+StringStore
+   │
+   ▼
+DataStore
+   │
+   ├── Store value
+   │
+   └── Update memory accounting
+           │
+           ▼
+      EvictionPolicy
+           │
+           ├── Under limit → continue
+           │
+           └── Over limit → evict LRU keys
+   │
+   ▼
+AOF Writer
+   │
+   ▼
+AOF file
+   │
+   ▼
+RESP response
+   │
+   ▼
+Client
+```
+
+---
+
+# Scope & Limitations
+
+MyRedis intentionally implements a subset of Redis functionality.
+
+It does **not** attempt to reproduce every Redis feature or match Redis's internal implementation.
+
+The current scope focuses on:
+
+- A subset of Redis commands.
+- Single-node operation.
+- Python-based in-memory storage.
+- Approximate memory accounting.
+- Basic Pub/Sub.
+- AOF persistence and rewriting.
+
+The purpose is to demonstrate the underlying engineering concepts rather than reproduce the entire Redis codebase.
+
+---
+
+# Learning Outcomes
+
+By building MyRedis, I gained practical experience with:
+
+- Designing a TCP server from scratch.
+- Implementing a wire protocol.
+- Understanding how Redis clients communicate with a server.
+- Writing asynchronous Python services.
+- Managing concurrent clients.
+- Designing layered storage architecture.
+- Implementing TTL and expiration.
+- Building an LRU eviction mechanism.
+- Implementing append-only persistence.
+- Designing Pub/Sub communication.
+- Adding observability and metrics.
+- Containerizing a backend service.
+- Measuring system performance.
+
+---
+
+# Potential Future Improvements
+
+Possible extensions include:
+
+- Transactions and `MULTI` / `EXEC`.
+- Optimistic locking with `WATCH`.
+- Sorted sets.
+- Hashes.
+- Streams.
+- More Redis-compatible commands.
+- More sophisticated memory accounting.
+- Additional eviction policies such as LFU.
+- Authentication and authorization.
+- TLS support.
+- Replication.
+- Master/replica architecture.
+- Snapshot persistence.
+- Cluster/sharding support.
+- More advanced observability.
+- Distributed benchmarking.
+
+---
