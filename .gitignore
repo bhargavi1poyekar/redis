@@ -3,3 +3,4 @@ tests
 *.log
 __pycache__
 issues.md
+*.json
