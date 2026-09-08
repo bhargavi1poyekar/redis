@@ -9,6 +9,7 @@ from .persistence import AOFLogger
 from .server import RedisServer
 from .pubsub import PubSub
 from .storage import Storage
+from .eviction import EvictionPolicy
 
 # Configure logging for production‑style output
 logging.basicConfig(
@@ -37,6 +38,9 @@ async def auto_rewrite_monitor(aof: AOFLogger, storage: Storage, interval: int =
 
 async def main():
     """Set up and run the server."""
+    max_memory = 100 * 1024 * 1024  # 100 MB
+    eviction_policy = EvictionPolicy(max_memory=max_memory)
+
     aof = AOFLogger(
         "aof.log", 
         enabled=True, 
@@ -47,7 +51,7 @@ async def main():
 
     await aof.start()
     pubsub = PubSub()
-    server = RedisServer(host="127.0.0.1", port=6380, aof=aof, pubsub=pubsub)
+    server = RedisServer(host="127.0.0.1", port=6380, aof=aof, pubsub=pubsub, eviction_policy=eviction_policy,)
 
     try:
         await aof.replay(server.command_handler)

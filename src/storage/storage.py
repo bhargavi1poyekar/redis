@@ -1,6 +1,3 @@
-"""
-Main Storage facade that combines String, List, and Set stores.
-"""
 import time
 from typing import Optional, List, Dict, Set, Any
 
@@ -11,18 +8,25 @@ from .set_store import SetStore
 
 
 class Storage:
-    def __init__(self):
+    def __init__(self, eviction_policy=None):
         self._data_store = DataStore()
-        self.string = StringStore(self._data_store)
-        self.list_store = ListStore(self._data_store)
-        self.set_store = SetStore(self._data_store)
+        self.eviction_policy = eviction_policy
+        self.string = StringStore(self._data_store, eviction_policy)
+        self.list_store = ListStore(self._data_store, eviction_policy)
+        self.set_store = SetStore(self._data_store, eviction_policy)
+
+    def _check_and_evict(self) -> None:
+        """Trigger eviction if policy is set."""
+        if self.eviction_policy:
+            self.eviction_policy.evict(self._data_store._data)
 
     # --- String methods ---
+    def set(self, key: bytes, value: bytes, expiry: Optional[float] = None) -> None:
+        self.string.set(key, value, expiry)
+        self._check_and_evict()
+
     def get(self, key: bytes) -> Optional[bytes]:
         return self.string.get(key)
-
-    def set(self, key: bytes, value: bytes, expiry: Optional[float] = None) -> None:
-        return self.string.set(key, value, expiry)
 
     def delete(self, key: bytes) -> bool:
         return self.string.delete(key)
@@ -31,17 +35,20 @@ class Storage:
         return self.string.exists(key)
 
     def incr(self, key: bytes, amount: int = 1) -> int:
+        self._check_and_evict()
         return self.string.incr(key, amount)
 
     def mset(self, mapping: Dict[bytes, bytes]) -> None:
-        return self.string.mset(mapping)
+        self._check_and_evict()
+        self.string.mset(mapping)
 
     def mget(self, keys: List[bytes]) -> List[Optional[bytes]]:
         return self.string.mget(keys)
 
     # --- TTL methods ---
     def expire(self, key: bytes, seconds: int) -> bool:
-        expiry = seconds + time.time()
+        self._check_and_evict()
+        expiry = time.time() + seconds
         return self._data_store.set_expiry(key, expiry)
 
     def get_ttl(self, key: bytes) -> int:
@@ -50,11 +57,16 @@ class Storage:
     def delete_expired_keys(self) -> int:
         return self._data_store.delete_expired_keys()
 
+    def get_all_entries(self) -> Dict[bytes, tuple]:
+        return self._data_store.get_all_entries()
+
     # --- List methods ---
     def lpush(self, key: bytes, *values: bytes) -> int:
+        self._check_and_evict()
         return self.list_store.lpush(key, *values)
 
     def rpush(self, key: bytes, *values: bytes) -> int:
+        self._check_and_evict()
         return self.list_store.rpush(key, *values)
 
     def lpop(self, key: bytes, count: int = 1):
@@ -68,6 +80,7 @@ class Storage:
 
     # --- Set methods ---
     def sadd(self, key: bytes, *members: bytes) -> int:
+        self._check_and_evict()
         return self.set_store.sadd(key, *members)
 
     def srem(self, key: bytes, *members: bytes) -> int:
@@ -78,7 +91,7 @@ class Storage:
 
     def sismember(self, key: bytes, member: bytes) -> bool:
         return self.set_store.sismember(key, member)
-    
+
     def get_all_entries(self) -> Dict[bytes, tuple[Any, Optional[float]]]:
         """Return all stored data for AOF rewriting."""
         return self._data_store.get_all_entries()

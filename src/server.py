@@ -28,6 +28,7 @@ class RedisServer:
             port: int = 6380, 
             aof=None,
             pubsub=None,
+            eviction_policy=None,
         ):
 
         self.host = host
@@ -38,6 +39,7 @@ class RedisServer:
         self.storage = Storage()
         self.pubsub = pubsub or PubSub()   
         self.aof = aof
+        self.storage = Storage(eviction_policy=eviction_policy)
         self.command_handler = CommandHandler(self.storage, self.aof, self.pubsub)
         self._server: Optional[asyncio.Server] = None
         self._subscriber_atsts:set = set()

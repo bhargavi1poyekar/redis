@@ -82,7 +82,7 @@ class DataStore:
         for key in expired:
             del self._data[key]
         return len(expired)
-    
-    def get_all_entries(self) -> Dict[bytes, tuple[Any, Optional[float]]]:
+
+    def get_all_entries(self) -> Dict[bytes, Tuple[Any, Optional[float]]]:
         """Return a copy of all stored data (key -> (value, expiry))."""
         return self._data.copy()

@@ -6,32 +6,44 @@ from .data_store import DataStore
 
 
 class ListStore:
-    def __init__(self, data_store: DataStore):
+    def __init__(self, data_store: DataStore, eviction_policy=None):
         self._data = data_store
+        self._eviction_policy = eviction_policy
 
     def _ensure_list(self, key: bytes) -> list:
         entry = self._data.get_entry(key)
         if entry is None:
             new_list = []
             self._data.set_entry(key, new_list, None)
+            if self._eviction_policy:
+                self._eviction_policy.add_list_memory(key, new_list)
             return new_list
         if self._data._is_expired(entry):
             self._data.delete_entry(key)
+            if self._eviction_policy:
+                self._eviction_policy.remove_lru(key)
             new_list = []
             self._data.set_entry(key, new_list, None)
+            if self._eviction_policy:
+                self._eviction_policy.add_list_memory(key, new_list)
             return new_list
         value, expiry = entry
         if not isinstance(value, list):
             raise TypeError(f"Key '{key.decode()}' holds a {type(value).__name__}, not a list")
+        if self._eviction_policy:
+            self._eviction_policy.update_lru(key)
         return value
 
     def lpush(self, key: bytes, *values: bytes) -> int:
         lst = self._ensure_list(key)
         for v in values:
             lst.insert(0, v)
-        # Preserve expiry
         expiry = self._data.get_expiry(key)
         self._data.set_entry(key, lst, expiry)
+        if self._eviction_policy:
+            # Subtract old memory, add new
+            self._eviction_policy.subtract_memory(key, lst)
+            self._eviction_policy.add_list_memory(key, lst)
         return len(lst)
 
     def rpush(self, key: bytes, *values: bytes) -> int:
@@ -39,6 +51,9 @@ class ListStore:
         lst.extend(values)
         expiry = self._data.get_expiry(key)
         self._data.set_entry(key, lst, expiry)
+        if self._eviction_policy:
+            self._eviction_policy.subtract_memory(key, lst)
+            self._eviction_policy.add_list_memory(key, lst)
         return len(lst)
 
     def lpop(self, key: bytes, count: int = 1):
@@ -55,8 +70,13 @@ class ListStore:
             popped.append(value.pop(0))
         if not value:
             self._data.delete_entry(key)
+            if self._eviction_policy:
+                self._eviction_policy.remove_lru(key)
         else:
             self._data.set_entry(key, value, expiry)
+            if self._eviction_policy:
+                self._eviction_policy.subtract_memory(key, value)
+                self._eviction_policy.add_list_memory(key, value)
         if count == 1:
             return popped[0] if popped else None
         return popped
@@ -75,8 +95,13 @@ class ListStore:
             popped.append(value.pop())
         if not value:
             self._data.delete_entry(key)
+            if self._eviction_policy:
+                self._eviction_policy.remove_lru(key)
         else:
             self._data.set_entry(key, value, expiry)
+            if self._eviction_policy:
+                self._eviction_policy.subtract_memory(key, value)
+                self._eviction_policy.add_list_memory(key, value)
         if count == 1:
             return popped[0] if popped else None
         return popped
@@ -88,6 +113,8 @@ class ListStore:
         value, expiry = entry
         if not isinstance(value, list):
             raise TypeError(f"Key '{key.decode()}' holds a {type(value).__name__}, not a list")
+        if self._eviction_policy:
+            self._eviction_policy.update_lru(key)
         length = len(value)
         if start < 0:
             start = length + start

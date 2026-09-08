@@ -6,31 +6,47 @@ from .data_store import DataStore
 
 
 class StringStore:
-    def __init__(self, data_store: DataStore):
+    def __init__(self, data_store: DataStore, eviction_policy=None):
         self._data = data_store
+        self._eviction_policy = eviction_policy
 
     def set(self, key: bytes, value: bytes, expiry: Optional[float] = None) -> None:
         self._data.set_entry(key, value, expiry)
+        if self._eviction_policy:
+            self._eviction_policy.add_memory(key, value)
 
     def get(self, key: bytes) -> Optional[bytes]:
         entry = self._data.get_entry(key)
         if entry is None or self._data._is_expired(entry):
             if entry is not None and self._data._is_expired(entry):
                 self._data.delete_entry(key)
+                if self._eviction_policy:
+                    self._eviction_policy.remove_lru(key)
             return None
         value, _ = entry
         if not isinstance(value, bytes):
             raise TypeError(f"Key '{key.decode()}' holds a {type(value).__name__}, not a string")
+        if self._eviction_policy:
+            self._eviction_policy.update_lru(key)
         return value
 
     def delete(self, key: bytes) -> bool:
-        return self._data.delete_entry(key)
+        entry = self._data.get_entry(key)
+        if entry is not None:
+            value, _ = entry
+            self._data.delete_entry(key)
+            if self._eviction_policy:
+                self._eviction_policy.subtract_memory(key, value)
+            return True
+        return False
 
     def exists(self, key: bytes) -> bool:
         entry = self._data.get_entry(key)
         if entry is None or self._data._is_expired(entry):
             if entry is not None and self._data._is_expired(entry):
                 self._data.delete_entry(key)
+                if self._eviction_policy:
+                    self._eviction_policy.remove_lru(key)
             return False
         return True
 
@@ -45,11 +61,15 @@ class StringStore:
                 raise ValueError("Value is not an integer")
             new_value = int_val + amount
         self._data.set_entry(key, str(new_value).encode(), None)
+        if self._eviction_policy:
+            self._eviction_policy.add_memory(key, str(new_value).encode())
         return new_value
 
     def mset(self, mapping: Dict[bytes, bytes]) -> None:
         for key, value in mapping.items():
             self._data.set_entry(key, value, None)
+            if self._eviction_policy:
+                self._eviction_policy.add_memory(key, value)
 
     def mget(self, keys: List[bytes]) -> List[Optional[bytes]]:
         result = []
