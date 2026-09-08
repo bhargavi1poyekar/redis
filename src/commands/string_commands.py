@@ -3,9 +3,10 @@ from typing import List
 
 
 class StringCommands:
-    def __init__(self, storage, aof=None):
+    def __init__(self, storage, aof=None, metrics=None):
         self.storage = storage
         self.aof = aof
+        self.metrics = metrics
 
     async def do_set(self, *args: bytes) -> str:
         """
@@ -50,7 +51,13 @@ class StringCommands:
         return "OK"
 
     async def do_get(self, key: bytes):
-        return self.storage.get(key)
+        result = self.storage.get(key)
+        if self.metrics:
+            if result is not None:
+                self.metrics.record_hit()
+            else:
+                self.metrics.record_miss()
+        return result
 
     async def do_del(self, *keys: bytes) -> int:
         deleted = 0

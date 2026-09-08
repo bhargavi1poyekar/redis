@@ -29,6 +29,7 @@ class RedisServer:
             aof=None,
             pubsub=None,
             eviction_policy=None,
+            metrics=None,
         ):
 
         self.host = host
@@ -40,10 +41,12 @@ class RedisServer:
         self.pubsub = pubsub or PubSub()   
         self.aof = aof
         self.storage = Storage(eviction_policy=eviction_policy)
-        self.command_handler = CommandHandler(self.storage, self.aof, self.pubsub)
+        self.metrics = metrics
+        self.command_handler = CommandHandler(self.storage, self.aof, self.pubsub, self.metrics)
         self._server: Optional[asyncio.Server] = None
         self._subscriber_atsts:set = set()
         self._cleanup_task: Optional[asyncio.Task] = None
+        
 
     async def start(self) -> None:
         """Start the TCP server and begin accepting connections."""
@@ -104,6 +107,9 @@ class RedisServer:
 ) -> None:
         client_addr = writer.get_extra_info('peername')
         logger.info(f"Client connected: {client_addr}")
+
+        if self.metrics:
+            self.metrics.client_connected()
 
         subscriber = None
         subscribed = False
@@ -170,6 +176,9 @@ class RedisServer:
                 if not command_parts:
                     continue
 
+                if self.metrics:
+                    self.metrics.record_command(command_parts[0].upper())
+
                 # --- SUBSCRIBE command ---
                 if command_parts[0].upper() == b"SUBSCRIBE":
                     channels = [c.decode() for c in command_parts[1:]]
@@ -233,12 +242,9 @@ class RedisServer:
             logger.info(f"Client {client_addr} handler cancelled")
             raise
         finally:
-            
-
             # Mark subscriber as inactive
             if subscribed and subscriber is not None:
                 subscriber.mark_inactive()
-
                 try:
                     await self.pubsub.unsubscribe(writer)
                 except Exception as e:
@@ -248,6 +254,9 @@ class RedisServer:
                     await subscriber.shutdown()
                 except Exception as e:
                     logger.error(f"Error shutting down subscriber: {e}")
+
+            if self.metrics:
+                self.metrics.client_disconnected()
             writer.close()
             await writer.wait_closed()
             logger.info(f"Client {client_addr} connection closed")

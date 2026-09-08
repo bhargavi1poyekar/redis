@@ -8,14 +8,15 @@ import asyncio
 
 
 class CommandHandler:
-    def __init__(self, storage, aof=None, pubsub=None):
+    def __init__(self, storage, aof=None, pubsub=None, metrics=None):
         self.storage = storage
         self.aof = aof
         self.pubsub = pubsub
-        self.string = StringCommands(storage, aof)
+        self.string = StringCommands(storage, aof, metrics)
         self.list = ListCommands(storage)
         self.set = SetCommands(storage)
         self._current_writer = None
+        self.metrics = metrics
 
         self._commands = {
             # Strings
@@ -44,7 +45,19 @@ class CommandHandler:
             b"REWRITEAOF": self.string.do_rewriteaof,
             b"PUBLISH": self.do_publish,
             b"UNSUBSCRIBE": self.do_unsubscribe,
+            b"INFO": self.do_info,
         }
+
+    def _format_bytes(self, bytes_count: int) -> str:
+        """Format bytes into human-readable format."""
+        if bytes_count < 1024:
+            return f"{bytes_count}B"
+        elif bytes_count < 1024 * 1024:
+            return f"{bytes_count / 1024:.2f}K"
+        elif bytes_count < 1024 * 1024 * 1024:
+            return f"{bytes_count / 1024 / 1024:.2f}M"
+        else:
+            return f"{bytes_count / 1024 / 1024 / 1024:.2f}G"
 
     async def execute(self, command_parts: list[bytes], writer: Optional[asyncio.StreamWriter] = None, skip_aof: bool = False) -> Any:
         if not command_parts:
@@ -71,3 +84,24 @@ class CommandHandler:
             return await self.pubsub.unsubscribe(self._current_writer)
         channels_str = [c.decode() for c in channels]
         return await self.pubsub.unsubscribe(self._current_writer, channels_str)
+
+    async def do_info(self, *args: bytes) -> str:
+        """INFO [section] - returns server information."""
+        if not self.metrics:
+            raise ValueError("INFO command not available (metrics disabled)")
+        # Update memory info from eviction policy
+        if self.storage.eviction_policy:
+            info = self.metrics.get_info()
+            info["used_memory"] = self.storage.eviction_policy.get_current_memory()
+            info["used_memory_human"] = self._format_bytes(info["used_memory"])
+            # Update keyspace info
+            keyspace = self.storage.get_keyspace_info()
+            info["db0_keys"] = keyspace["keys"]
+            info["db0_expires"] = keyspace["expires"]
+            info["db0_avg_ttl"] = keyspace["avg_ttl"]
+            # Update metrics with keyspace info
+            self.metrics.keys = keyspace["keys"]
+            self.metrics.expires = keyspace["expires"]
+            self.metrics.avg_ttl = keyspace["avg_ttl"]
+
+        return self.metrics.get_info_string()

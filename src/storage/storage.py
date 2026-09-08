@@ -95,3 +95,26 @@ class Storage:
     def get_all_entries(self) -> Dict[bytes, tuple[Any, Optional[float]]]:
         """Return all stored data for AOF rewriting."""
         return self._data_store.get_all_entries()
+
+    def get_keyspace_info(self) -> Dict[str, Any]:
+        """Return keyspace statistics."""
+        data = self._data_store._data
+        total_keys = len(data)
+        expired = self.delete_expired_keys()  # clean up expired first
+        # Count keys with TTL
+        keys_with_ttl = 0
+        total_ttl = 0
+        for key, (value, expiry) in data.items():
+            if expiry is not None and expiry > time.time():
+                keys_with_ttl += 1
+                total_ttl += int(expiry - time.time())
+
+        avg_ttl = 0
+        if keys_with_ttl > 0:
+            avg_ttl = total_ttl // keys_with_ttl
+
+        return {
+            "keys": total_keys,
+            "expires": keys_with_ttl,
+            "avg_ttl": avg_ttl,
+        }

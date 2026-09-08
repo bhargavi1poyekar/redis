@@ -10,6 +10,7 @@ from .server import RedisServer
 from .pubsub import PubSub
 from .storage import Storage
 from .eviction import EvictionPolicy
+from .metrics import MetricsCollector
 
 # Configure logging for production‑style output
 logging.basicConfig(
@@ -40,6 +41,7 @@ async def main():
     """Set up and run the server."""
     max_memory = 100 * 1024 * 1024  # 100 MB
     eviction_policy = EvictionPolicy(max_memory=max_memory)
+    metrics = MetricsCollector()
 
     aof = AOFLogger(
         "aof.log", 
@@ -51,7 +53,15 @@ async def main():
 
     await aof.start()
     pubsub = PubSub()
-    server = RedisServer(host="127.0.0.1", port=6380, aof=aof, pubsub=pubsub, eviction_policy=eviction_policy,)
+
+    server = RedisServer(
+        host="127.0.0.1", 
+        port=6380, 
+        aof=aof, 
+        pubsub=pubsub, 
+        eviction_policy=eviction_policy,
+        metrics=metrics
+    )
 
     try:
         await aof.replay(server.command_handler)
