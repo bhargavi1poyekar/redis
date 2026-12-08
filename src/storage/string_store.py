@@ -1,8 +1,11 @@
 """
 String/bytes operations for Storage.
 """
+import re
 from typing import Optional, Dict, List
 from .data_store import DataStore
+
+_INTEGER = re.compile(rb"-?[0-9]+")
 
 
 class StringStore:
@@ -55,11 +58,11 @@ class StringStore:
         if current is None:
             new_value = amount
         else:
-            try:
-                int_val = int(current.decode())
-            except (ValueError, UnicodeDecodeError):
+            # Only plain ASCII digits with an optional minus sign. Python's
+            # int() would also accept " 10 ", "1_000", "+5" and non-ASCII digits.
+            if not _INTEGER.fullmatch(current):
                 raise ValueError("Value is not an integer")
-            new_value = int_val + amount
+            new_value = int(current) + amount
         self._data.set_entry(key, str(new_value).encode(), None)
         if self._eviction_policy:
             self._eviction_policy.add_memory(key, str(new_value).encode())

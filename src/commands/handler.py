@@ -5,6 +5,7 @@ from ..protocol import RESPProtocol
 
 from typing import Optional, Any
 import asyncio
+import inspect
 
 
 class CommandHandler:
@@ -68,6 +69,15 @@ class CommandHandler:
         if handler is None:
             self._current_writer = None
             raise ValueError(f"Unknown command: {raw_cmd.decode()}")
+        # Check the argument count against the handler's signature first,
+        # so a missing argument isn't reported as a Python TypeError.
+        try:
+            inspect.signature(handler).bind(*command_parts[1:])
+        except TypeError:
+            self._current_writer = None
+            raise ValueError(
+                f"wrong number of arguments for '{raw_cmd.decode().lower()}' command"
+            )
         try:
             result = await handler(*command_parts[1:])
         finally:
