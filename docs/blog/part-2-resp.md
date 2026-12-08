@@ -139,7 +139,7 @@ They look almost the same when you print them, but **`"SET" == b"SET"` is `False
 My parser returns **`bytes` for bulk strings** (`$`) but **`str` for simple strings** (`+`), because simple strings are things like `OK` that a human reads. And my command lookup is a dictionary keyed by bytes:
 
 ```python
-self._commands = {b"SET": self.do_set, b"GET": self.do_get, ...}
+self._commands = {b"SET": self.string.do_set, b"GET": self.string.do_get, ...}
 handler = self._commands.get(command_parts[0].upper())
 ```
 
