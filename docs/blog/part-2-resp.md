@@ -151,7 +151,9 @@ My notes say I fixed it in September. **While writing this post, I checked wheth
 reply: b'-ERR Internal server error\r\n'
 ```
 
-And calling the command handler directly with `["PING"]` gave... `AttributeError: 'str' object has no attribute 'decode'`. **The exact same error from my notes, still there.** My September fix made sure *my own client* always sent bytes, but the server still trusted whatever arrived.
+And calling the command handler directly with `["PING"]` gave... `AttributeError: 'str' object has no attribute 'decode'`. **The exact same error from my notes, still there.**
+
+So I went digging in git. The fix *was* real: on 2 September I added a few lines to `execute()` that turned a `str` command name into bytes. On 3 September I split my one big `commands.py` into a `commands/` folder, and **those few lines didn't make it across.** No test sent a `str` command name, so nothing noticed. The bug I'd "fixed" had been back for three months.
 
 ### The real fix: check at the door 🚪
 
