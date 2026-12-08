@@ -168,10 +168,12 @@ class RedisServer:
                     logger.info(f"Client {client_addr} disconnected (EOF)")
                     break
                 except ValueError as e:
+                    # After malformed RESP we no longer know where the next
+                    # command starts, so reply once and close the connection.
                     logger.warning(f"Malformed request from {client_addr}: {e}")
                     writer.write(self.protocol.encode_response(ValueError(f"Protocol error: {e}")))
                     await writer.drain()
-                    continue
+                    break
 
                 if not command_parts:
                     continue

@@ -41,6 +41,13 @@ class RESPProtocol:
         value = await self.parse_value(reader)
         if not isinstance(value, list):
             raise ValueError(f"Expected array, got {type(value).__name__}")
+        # Commands are arrays of bulk strings, so every part must be bytes.
+        # A simple string here would reach the command layer as str.
+        for part in value:
+            if not isinstance(part, bytes):
+                raise ValueError(
+                    f"Expected bulk string in command, got {type(part).__name__}"
+                )
         return value
 
     # Make parse_value public (rename)
