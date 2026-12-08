@@ -179,7 +179,11 @@ Now everything past this point can rely on one rule: **a command is a list of by
 
 This is the part that surprised me most.
 
-While re-reading `src/server.py`, I looked at what happens when the parser hits something that isn't valid RESP:
+First, a reminder of how the server reads. Commands arrive as **one long stream of bytes, with no gaps between them**. The server knows where a command ends only because the command said so up front: "3 items", "the next one is 4 bytes", and so on. When it finishes one command, it assumes **the very next byte is the start of the next command**.
+
+Think of order tickets glued end to end into one long strip of paper. The cook can only tell where one ticket stops because the top of each one says how many lines it has.
+
+So what happens when one of those length lines is broken? Here's what my server did, in `src/server.py`:
 
 ```python
 except ValueError as e:
@@ -188,46 +192,58 @@ except ValueError as e:
     continue        # ...and try to read the next command
 ```
 
-Send an error, then **carry on reading**. That sounded friendly when I wrote it. Then I found the test I'd written for it:
+Send an error, then **carry on reading from wherever the parser stopped**. That sounded friendly when I wrote it.
+
+### The harmless version: 7 errors for 7 bytes
+
+I'd even written a test for it. It sends `HELLO\r\n`, which isn't valid RESP, and the comment says:
 
 ```python
-# Send garbage (7 bytes: H E L L O \r \n)
 # The server will send an error for each byte (since it reads one byte at a time).
 # Consume all 7 error responses.
 ```
 
-My own test **expected one error per byte** and called it passing. 😅 I'd noticed the strange behaviour and written it down as correct instead of asking why.
+Here's why there were 7. The server reads `H`. That isn't one of the five RESP symbols, so: error. Then `continue`: "read the next command", starting at `E`. Error. Then `L`. Error. And so on, once for every byte.
 
-Here's why. When the parser gets confused partway through a message, it has already eaten some bytes and not others. **It no longer knows where the next command starts.** Picking up from "wherever I happen to be" is like losing your place in a recipe and carrying on from a random line: you might be fine, or you might add the salt three times.
+My own test **expected one error per byte** and called it passing. 😅 I'd noticed the strange behaviour and written it down as correct instead of asking why. Seven errors is silly, but harmless. The real question is: **what if the leftover bytes happen to look like a real command?**
 
-### Can that actually hurt? 🧪
+### The harmful version: when data looks like a command 🧪
 
-I tried to make it hurt. First, I stored a key:
+Say I'm using MyRedis to keep notes while writing this post. One note is literally an example of RESP: the text of a `DEL victim` command.
 
 ```
-SET victim "still here"
+*2\r\n$3\r\nDEL\r\n$6\r\nvictim        ← 23 bytes of text, stored under the key "note"
 ```
 
-Then, on the same connection, I sent a `SET note ...` command with one broken length line (`$2x` instead of a number). The value it was *supposed* to carry happened to contain the bytes of another command: `*2\r\n$3\r\nDEL\r\n$6\r\nvictim\r\n`.
+That's **just text**, like a recipe card that says "throw everything in the bin". Reading the card isn't the same as doing it. And with a correct length, MyRedis gets this right: it reads exactly 23 bytes as the value without looking inside. I checked: `GET note` gives back the 23 bytes, and a key called `victim` is untouched.
 
-What the server sent back:
+Now the experiment. I stored `SET victim "still here"`, then sent **exactly the same note bytes, with one thing broken**: the length `23` became `2x`. That's the kind of thing a buggy client or one corrupted byte could do. Here I typed it by hand.
+
+![Same bytes, one wrong character. Top: what the client meant, one SET command: *3, $3 SET, $4 note, $23, then the value "*2 $3 DEL $6 victim". The server reads 23 bytes as the value without looking inside, so GET note returns the 23 bytes and GET victim returns "still here". Bottom: what arrived, the same bytes with the length "$2x" instead of "$23". Step 1: "2x" isn't a number, so the SET fails and the server replies with an error. Step 2: the old code reads the next command from where it stopped, which is the start of the value. Step 3: those bytes form a valid command, so the server runs DEL victim. The reply is an error, then ":1" for 1 key deleted, and GET victim returns nil](images/part2-lost-place.png)
+
+Step by step, the old server:
+
+1. Read `*3`, `$3 SET` and `$4 note`. All fine.
+2. Read `$2x`. **"2x" isn't a number.** It sent back an error and gave up on the SET.
+3. Hit `continue` and started reading "the next command". But its position in the stream was now **the start of the value**.
+4. The value happens to be a perfectly valid command, `DEL victim`. So it ran it.
+
+What came back:
 
 ```
 -ERR Protocol error: Invalid bulk string length: b'2x'
 :1
 ```
 
-One error, as expected. And then `:1`, the reply to a **`DEL` that nobody sent**. After the error, the server picked up reading from the middle of the value, found something that looked like a complete command, and ran it. Then, from a second connection:
+The error, and then `:1`, which means "1 key deleted". From a second connection, `GET victim` now returned `$-1` (nil). **The key was gone.**
 
-```
-GET victim  →  $-1   (nil: the key is gone)
-```
+**`DEL victim` was never a command. It was the value of `note`.** The server turned data into a command because, after the error, it *guessed* where the next command started, and guessed wrong. It's the cook who finds a smudged line on a ticket, skips it, and reads the rest of the ticket as a brand-new order.
 
-**A typo in one length line deleted a different key.** Here it's harmless, because I built the bad message on purpose. But imagine a buggy client, or a value that came from a user's form.
+To be fair to my server: this needed a broken length line **and** a value shaped exactly like a command. I built both on purpose. In real life that would take a buggy client plus unlucky data. Unlikely, but the cost is a server running a command nobody sent.
 
 ### The fix: one error, then hang up ☎️
 
-Once the stream is broken, nothing after it can be trusted. So the server now replies once and closes the connection:
+Once one length line is broken, the server **can't know** where the next command starts, because the lengths were its only markers. So it shouldn't guess. Now it replies once and closes the connection, and the client starts again on a fresh connection with no leftover bytes:
 
 ```python
 except ValueError as e:
