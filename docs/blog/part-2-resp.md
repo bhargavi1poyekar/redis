@@ -1,8 +1,8 @@
-# 39 Bytes, 5 Symbols, and the Bug That Deleted My Key
+# Teaching My Redis Clone to Read RESP, the Language Every Redis Client Speaks
 
-![Cover: "39 bytes, 5 symbols, and the bug that deleted my key". A card on the right shows a SET command with a broken length line "$2x" whose value contains the bytes "*2 $3 DEL $6 victim". Before the fix, the server kept reading, ran DEL victim, and GET victim returned nil. After the fix, the server sends 1 error and hangs up, and GET victim still returns "still here"](images/part2-cover.png)
+![Cover: "Teaching my Redis clone to read RESP, the language every Redis client speaks", with the subtitle "39 bytes, 5 symbols, and the bug that deleted my key". A card on the right shows a SET command with a broken length line "$2x" whose value contains the bytes "*2 $3 DEL $6 victim". Before the fix, the server kept reading, ran DEL victim, and GET victim returned nil. After the fix, the server sends 1 error and hangs up, and GET victim still returns "still here"](images/part2-cover.png)
 
-### Part 2 of "Building MyRedis": RESP, the little language every Redis client speaks, and what happens when a server loses its place
+### Part 2 of "Building MyRedis": 39 bytes, 5 symbols, and the bug that deleted my key
 
 ---
 
@@ -277,5 +277,5 @@ See you in Part 3! 👋
 
 *🧭 Building MyRedis, the series:*
 1. I Built My Own Redis to See What Happens When You Type SET
-2. **39 Bytes, 5 Symbols, and the Bug That Deleted My Key** ← you are here
+2. **Teaching My Redis Clone to Read RESP, the Language Every Redis Client Speaks** ← you are here
 3. *Coming soon: Commands, from if/elif to a registry*
