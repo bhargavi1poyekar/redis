@@ -1,6 +1,7 @@
 """
 Low-level data store with expiration logic.
 """
+import math
 import time
 from typing import Dict, Any, Optional, Tuple, List
 
@@ -49,6 +50,10 @@ class DataStore:
         entry = self._data.get(key)
         if entry is None:
             return False
+        if self._is_expired(entry):
+            # Expired but not cleaned up yet: it no longer exists.
+            del self._data[key]
+            return False
         value, _ = entry
         self._data[key] = (value, expiry)
         return True
@@ -65,7 +70,8 @@ class DataStore:
         if remaining <= 0:
             del self._data[key]
             return -2
-        return int(remaining)
+        # Round up, so a key set with EX 10 reports 10, not 9.
+        return math.ceil(remaining)
 
     def get_expired_keys(self) -> List[bytes]:
         """Return list of keys that have expired."""

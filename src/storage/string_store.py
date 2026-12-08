@@ -37,10 +37,12 @@ class StringStore:
         entry = self._data.get_entry(key)
         if entry is not None:
             value, _ = entry
+            expired = self._data._is_expired(entry)
             self._data.delete_entry(key)
             if self._eviction_policy:
                 self._eviction_policy.subtract_memory(key, value)
-            return True
+            # An expired key was already gone, so it doesn't count as deleted.
+            return not expired
         return False
 
     def exists(self, key: bytes) -> bool:
@@ -63,7 +65,8 @@ class StringStore:
             if not _INTEGER.fullmatch(current):
                 raise ValueError("Value is not an integer")
             new_value = int(current) + amount
-        self._data.set_entry(key, str(new_value).encode(), None)
+        # Keep the key's existing expiry: changing a value doesn't reset its TTL.
+        self._data.set_entry(key, str(new_value).encode(), self._data.get_expiry(key))
         if self._eviction_policy:
             self._eviction_policy.add_memory(key, str(new_value).encode())
         return new_value
