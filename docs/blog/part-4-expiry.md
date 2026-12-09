@@ -235,4 +235,4 @@ See you in Part 5! 👋
 2. [Teaching My Redis Clone to Read RESP, the Language Every Redis Client Speaks](https://medium.com/@bpoyeka1/teaching-my-redis-clone-to-read-resp-the-language-every-redis-client-speaks-1d9851d1ae79)
 3. [From if/elif to a Command Registry: How My Redis Clone Runs SET, GET and INCR](https://medium.com/@bpoyeka1/from-if-elif-to-a-command-registry-how-my-redis-clone-runs-set-get-and-incr-377e9ab7395a)
 4. **How My Redis Clone Forgets: Expiring Keys Lazily and in the Background** ← you are here
-5. *Coming soon: Lists, sets, and the storage facade*
+5. *Coming soon: Adding Lists and Sets to My Redis Clone, and the Queue That Slowed Down as It Grew*
