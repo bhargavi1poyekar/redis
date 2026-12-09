@@ -294,6 +294,6 @@ See you in Part 3! 👋
 ---
 
 *🧭 Building MyRedis, the series:*
-1. I Built My Own Redis to See What Happens When You Type SET
+1. [I Built My Own Redis to See What Happens When You Type SET](https://medium.com/@bpoyeka1/i-built-my-own-redis-to-see-what-happens-when-you-type-set-d0a846e735b7)
 2. **Teaching My Redis Clone to Read RESP, the Language Every Redis Client Speaks** ← you are here
 3. *Coming soon: From if/elif to a Command Registry: How My Redis Clone Runs SET, GET and INCR*
