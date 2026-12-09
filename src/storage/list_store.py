@@ -1,8 +1,10 @@
 """
 List operations for Storage.
 """
+from collections import deque
+from itertools import islice
 from typing import List, Optional
-from .data_store import DataStore
+from .data_store import DataStore, type_name
 
 
 class ListStore:
@@ -10,10 +12,10 @@ class ListStore:
         self._data = data_store
         self._eviction_policy = eviction_policy
 
-    def _ensure_list(self, key: bytes) -> list:
+    def _ensure_list(self, key: bytes) -> deque:
         entry = self._data.get_entry(key)
         if entry is None:
-            new_list = []
+            new_list = deque()
             self._data.set_entry(key, new_list, None)
             if self._eviction_policy:
                 self._eviction_policy.add_list_memory(key, new_list)
@@ -22,14 +24,14 @@ class ListStore:
             self._data.delete_entry(key)
             if self._eviction_policy:
                 self._eviction_policy.remove_lru(key)
-            new_list = []
+            new_list = deque()
             self._data.set_entry(key, new_list, None)
             if self._eviction_policy:
                 self._eviction_policy.add_list_memory(key, new_list)
             return new_list
         value, expiry = entry
-        if not isinstance(value, list):
-            raise TypeError(f"Key '{key.decode()}' holds a {type(value).__name__}, not a list")
+        if not isinstance(value, deque):
+            raise TypeError(f"Key '{key.decode()}' holds a {type_name(value)}, not a list")
         if self._eviction_policy:
             self._eviction_policy.update_lru(key)
         return value
@@ -37,7 +39,7 @@ class ListStore:
     def lpush(self, key: bytes, *values: bytes) -> int:
         lst = self._ensure_list(key)
         for v in values:
-            lst.insert(0, v)
+            lst.appendleft(v)
         expiry = self._data.get_expiry(key)
         self._data.set_entry(key, lst, expiry)
         if self._eviction_policy:
@@ -61,13 +63,13 @@ class ListStore:
         if entry is None or self._data._is_expired(entry):
             return None
         value, expiry = entry
-        if not isinstance(value, list):
-            raise TypeError(f"Key '{key.decode()}' holds a {type(value).__name__}, not a list")
+        if not isinstance(value, deque):
+            raise TypeError(f"Key '{key.decode()}' holds a {type_name(value)}, not a list")
         if not value:
             return None
         popped = []
         for _ in range(min(count, len(value))):
-            popped.append(value.pop(0))
+            popped.append(value.popleft())
         if not value:
             self._data.delete_entry(key)
             if self._eviction_policy:
@@ -86,8 +88,8 @@ class ListStore:
         if entry is None or self._data._is_expired(entry):
             return None
         value, expiry = entry
-        if not isinstance(value, list):
-            raise TypeError(f"Key '{key.decode()}' holds a {type(value).__name__}, not a list")
+        if not isinstance(value, deque):
+            raise TypeError(f"Key '{key.decode()}' holds a {type_name(value)}, not a list")
         if not value:
             return None
         popped = []
@@ -111,8 +113,8 @@ class ListStore:
         if entry is None or self._data._is_expired(entry):
             return []
         value, expiry = entry
-        if not isinstance(value, list):
-            raise TypeError(f"Key '{key.decode()}' holds a {type(value).__name__}, not a list")
+        if not isinstance(value, deque):
+            raise TypeError(f"Key '{key.decode()}' holds a {type_name(value)}, not a list")
         if self._eviction_policy:
             self._eviction_policy.update_lru(key)
         length = len(value)
@@ -124,4 +126,4 @@ class ListStore:
         stop = min(length - 1, stop)
         if start > stop:
             return []
-        return value[start:stop+1]
+        return list(islice(value, start, stop + 1))

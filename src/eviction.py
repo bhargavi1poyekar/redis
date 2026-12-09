@@ -3,6 +3,7 @@ LRU eviction policy for MyRedis.
 Uses Python dict insertion order for O(1) LRU tracking.
 """
 import time
+from collections import deque
 import logging
 from typing import Dict, Optional, Any
 
@@ -86,7 +87,7 @@ class EvictionPolicy:
         """Subtract memory usage for a deleted key."""
         if isinstance(value, bytes):
             size = self._estimate_size(key, value)
-        elif isinstance(value, list):
+        elif isinstance(value, (list, deque)):
             size = self._estimate_list_size(key, value)
         elif isinstance(value, set):
             size = self._estimate_set_size(key, value)
@@ -106,7 +107,7 @@ class EvictionPolicy:
         for key, (value, expiry) in data.items():
             if isinstance(value, bytes):
                 total += self._estimate_size(key, value)
-            elif isinstance(value, list):
+            elif isinstance(value, (list, deque)):
                 total += self._estimate_list_size(key, value)
             elif isinstance(value, set):
                 total += self._estimate_set_size(key, value)

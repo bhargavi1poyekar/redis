@@ -2,11 +2,12 @@ class ListCommands:
     def __init__(self, storage):
         self.storage = storage
 
-    async def do_lpush(self, key: bytes, *values: bytes) -> int:
-        return self.storage.lpush(key, *values)
+    # "value" is required, so LPUSH/RPUSH with no values is an arity error
+    async def do_lpush(self, key: bytes, value: bytes, *values: bytes) -> int:
+        return self.storage.lpush(key, value, *values)
 
-    async def do_rpush(self, key: bytes, *values: bytes) -> int:
-        return self.storage.rpush(key, *values)
+    async def do_rpush(self, key: bytes, value: bytes, *values: bytes) -> int:
+        return self.storage.rpush(key, value, *values)
 
     async def do_lpop(self, key: bytes, count: bytes = b"1"):
         try:

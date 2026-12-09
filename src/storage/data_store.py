@@ -6,6 +6,15 @@ import time
 from typing import Dict, Any, Optional, Tuple, List
 
 
+def type_name(value: Any) -> str:
+    """The user-facing name of a stored value's type, for WRONGTYPE errors."""
+    if isinstance(value, bytes):
+        return "string"
+    if isinstance(value, set):
+        return "set"
+    return "list"
+
+
 class DataStore:
     """
     Raw key-value storage with TTL support.

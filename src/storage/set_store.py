@@ -1,7 +1,7 @@
 """
 Set operations for Storage.
 """
-from .data_store import DataStore
+from .data_store import DataStore, type_name
 
 
 class SetStore:
@@ -28,7 +28,7 @@ class SetStore:
             return new_set
         value, expiry = entry
         if not isinstance(value, set):
-            raise TypeError(f"Key '{key.decode()}' holds a {type(value).__name__}, not a set")
+            raise TypeError(f"Key '{key.decode()}' holds a {type_name(value)}, not a set")
         if self._eviction_policy:
             self._eviction_policy.update_lru(key)
         return value
@@ -53,7 +53,7 @@ class SetStore:
             return 0
         value, expiry = entry
         if not isinstance(value, set):
-            raise TypeError(f"Key '{key.decode()}' holds a {type(value).__name__}, not a set")
+            raise TypeError(f"Key '{key.decode()}' holds a {type_name(value)}, not a set")
         removed = 0
         for m in members:
             if m in value:
@@ -76,7 +76,7 @@ class SetStore:
             return set()
         value, expiry = entry
         if not isinstance(value, set):
-            raise TypeError(f"Key '{key.decode()}' holds a {type(value).__name__}, not a set")
+            raise TypeError(f"Key '{key.decode()}' holds a {type_name(value)}, not a set")
         if self._eviction_policy:
             self._eviction_policy.update_lru(key)
         return value
@@ -87,7 +87,7 @@ class SetStore:
             return False
         value, expiry = entry
         if not isinstance(value, set):
-            raise TypeError(f"Key '{key.decode()}' holds a {type(value).__name__}, not a set")
+            raise TypeError(f"Key '{key.decode()}' holds a {type_name(value)}, not a set")
         if self._eviction_policy:
             self._eviction_policy.update_lru(key)
         return member in value

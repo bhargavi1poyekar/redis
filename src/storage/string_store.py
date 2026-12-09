@@ -3,7 +3,7 @@ String/bytes operations for Storage.
 """
 import re
 from typing import Optional, Dict, List
-from .data_store import DataStore
+from .data_store import DataStore, type_name
 
 _INTEGER = re.compile(rb"-?[0-9]+")
 
@@ -28,7 +28,7 @@ class StringStore:
             return None
         value, _ = entry
         if not isinstance(value, bytes):
-            raise TypeError(f"Key '{key.decode()}' holds a {type(value).__name__}, not a string")
+            raise TypeError(f"Key '{key.decode()}' holds a {type_name(value)}, not a string")
         if self._eviction_policy:
             self._eviction_policy.update_lru(key)
         return value

@@ -7,6 +7,7 @@ import time
 import asyncio
 import logging
 import os
+from collections import deque
 from typing import List, Optional, Set
 
 from .protocol import RESPProtocol
@@ -209,12 +210,12 @@ class AOFLogger:
             if isinstance(value, bytes):
                 # String
                 commands_to_write.append([b"SET", key, value])
-            elif isinstance(value, list):
+            elif isinstance(value, (list, deque)):
                 # List: use RPUSH to reconstruct in order
                 # But we need to push them in the correct order.
                 # If we RPUSH each element, we get the exact list.
                 if value:
-                    commands_to_write.append([b"RPUSH", key] + value)
+                    commands_to_write.append([b"RPUSH", key] + list(value))
             elif isinstance(value, set):
                 # Set: use SADD
                 if value:
