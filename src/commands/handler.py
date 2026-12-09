@@ -32,6 +32,7 @@ class CommandHandler:
             b"PING": self.string.do_ping,
             b"EXPIRE": self.string.do_expire,
             b"TTL": self.string.do_ttl,
+            b"PEXPIREAT": self.string.do_pexpireat,
             # Lists
             b"LPUSH": self.list.do_lpush,
             b"RPUSH": self.list.do_rpush,

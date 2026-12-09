@@ -17,8 +17,12 @@ logger = logging.getLogger(__name__)
 WRITE_COMMANDS: Set[bytes] = {
     b"SET", b"DEL", b"INCR", b"DECR", b"MSET",
     b"LPUSH", b"RPUSH", b"LPOP", b"RPOP",
-    b"SADD", b"SREM", b"EXPIRE",
+    b"SADD", b"SREM", b"EXPIRE", b"PEXPIREAT",
 }
+
+# Commands that can set an expiry. After logging one, we also log the key's
+# absolute expiry time, so a restart doesn't restart the countdown.
+EXPIRY_COMMANDS: Set[bytes] = {b"SET", b"EXPIRE"}
 
 class AOFLogger:
     """
@@ -71,8 +75,13 @@ class AOFLogger:
                 pass
             logger.info("AOF logger stopped")
 
-    async def log_command(self, command_parts: List[bytes]) -> None:
-        """Log a write command to the AOF asynchronously."""
+    async def log_command(self, command_parts: List[bytes], storage=None) -> None:
+        """
+        Log a write command to the AOF asynchronously.
+
+        If storage is given and the command set an expiry, also log
+        PEXPIREAT with the absolute time in milliseconds.
+        """
         if not self.enabled:
             return
         # Encode command to RESP (same as client would send)
@@ -83,6 +92,15 @@ class AOFLogger:
             return
         encoded = self.protocol.encode_command(command_parts)
         await self._write_queue.put(encoded)
+
+        if storage is not None and cmd in EXPIRY_COMMANDS and len(command_parts) > 1:
+            key = command_parts[1]
+            expiry = storage.get_expiry(key)
+            if expiry is not None:
+                at_ms = str(int(expiry * 1000)).encode()
+                await self._write_queue.put(
+                    self.protocol.encode_command([b"PEXPIREAT", key, at_ms])
+                )
 
     async def _writer_loop(self) -> None:
         """Background writer: drain queue and write to file."""
@@ -133,21 +151,26 @@ class AOFLogger:
                 reader.feed_data(data)
                 reader.feed_eof()
                 count = 0
+                skipped = 0
                 while True:
                     try:
                         cmd = await self.protocol.read_request(reader)
-                        await command_handler.execute(cmd, skip_aof=True)
-                        count += 1
                     except EOFError:
                         break
-                    except Exception as e:
-                        # Log error but CONTINUE to replay the rest
-                        logger.error(f"Error replaying command: {e} (skipping)")
-                        # We can't easily skip one command because the reader is already past it.
-                        # But we can break here to avoid infinite loops.
-                        # For a more robust solution, we'd need to parse the file line by line.
+                    except ValueError as e:
+                        # The file itself is damaged: we can't find the next
+                        # command, so stop (same reason as in Part 2).
+                        logger.error(f"AOF file is corrupt, stopping replay: {e}")
                         break
-                logger.info(f"AOF replay: {count} commands restored")
+                    try:
+                        await command_handler.execute(cmd, skip_aof=True)
+                        count += 1
+                    except Exception as e:
+                        # The reader is already past this command, so we can
+                        # safely skip it and carry on with the next one.
+                        skipped += 1
+                        logger.error(f"Error replaying command: {e} (skipped)")
+                logger.info(f"AOF replay: {count} commands restored, {skipped} skipped")
                 return count
         except FileNotFoundError:
             logger.info("No AOF file found; starting fresh")
@@ -224,11 +247,10 @@ class AOFLogger:
                 logger.warning(f"Skipping unsupported data type for key {key}: {type(value)}")
                 continue
 
-            # 4. Add EXPIRE if TTL is set and still valid
+            # 4. Add the absolute expiry time if the key has one
             if expiry is not None and expiry > now:
-                ttl = int(expiry - now)
-                if ttl > 0:
-                    commands_to_write.append([b"EXPIRE", key, str(ttl).encode()])
+                at_ms = str(int(expiry * 1000)).encode()
+                commands_to_write.append([b"PEXPIREAT", key, at_ms])
 
         # 5. Write all commands to the temporary file in RESP format
         count = 0

@@ -219,12 +219,12 @@ class RedisServer:
                     continue
 
                 # --- Other commands (SET, GET, etc.) ---
-                # Log to AOF if enabled
-                if self.aof:
-                    await self.aof.log_command(command_parts)
-
                 try:
                     response_data = await self.command_handler.execute(command_parts, writer=writer)
+                    # Log to the AOF only after the command succeeded, so a
+                    # failed write is never replayed.
+                    if self.aof:
+                        await self.aof.log_command(command_parts, storage=self.storage)
                 except ValueError as e:
                     logger.warning(f"Command error from {client_addr}: {e}")
                     response_data = e

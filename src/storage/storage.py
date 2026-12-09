@@ -51,6 +51,15 @@ class Storage:
         expiry = time.time() + seconds
         return self._data_store.set_expiry(key, expiry)
 
+    def expire_at(self, key: bytes, timestamp: float) -> bool:
+        """Set an absolute expiry time (seconds since the epoch)."""
+        self._check_and_evict()
+        return self._data_store.set_expiry(key, timestamp)
+
+    def get_expiry(self, key: bytes) -> Optional[float]:
+        """Absolute expiry time of a key, or None."""
+        return self._data_store.get_expiry(key)
+
     def get_ttl(self, key: bytes) -> int:
         return self._data_store.get_ttl(key)
 

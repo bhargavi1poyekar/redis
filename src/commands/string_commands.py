@@ -97,6 +97,14 @@ class StringCommands:
             raise ValueError("Seconds must be positive")
         return 1 if self.storage.expire(key, secs) else 0
 
+    async def do_pexpireat(self, key: bytes, at_ms: bytes) -> int:
+        """PEXPIREAT key ms: expire at an absolute time in ms since the epoch."""
+        try:
+            ms = int(at_ms)
+        except ValueError:
+            raise ValueError("Invalid timestamp")
+        return 1 if self.storage.expire_at(key, ms / 1000) else 0
+
     async def do_ttl(self, key: bytes) -> int:
         return self.storage.get_ttl(key)
 
