@@ -229,6 +229,11 @@ class AOFLogger:
         commands_to_write = []
 
         for key, (value, expiry) in all_data.items():
+            # An expired key may still be in memory until something reads it
+            # or the cleanup loop runs. Don't save it: it would come back
+            # with no expiry at all.
+            if expiry is not None and expiry <= now:
+                continue
             # Determine type and generate appropriate command
             if isinstance(value, bytes):
                 # String
@@ -248,7 +253,7 @@ class AOFLogger:
                 continue
 
             # 4. Add the absolute expiry time if the key has one
-            if expiry is not None and expiry > now:
+            if expiry is not None:
                 at_ms = str(int(expiry * 1000)).encode()
                 commands_to_write.append([b"PEXPIREAT", key, at_ms])
 
