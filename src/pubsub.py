@@ -34,19 +34,21 @@ class PubSub:
         self._subscribers: Dict[str, List[Subscriber]] = {}
         self._lock = asyncio.Lock()
 
-    async def subscribe(self, writer: asyncio.StreamWriter, channels: List[str]) -> tuple:
+    async def subscribe(self, writer: asyncio.StreamWriter, channels: List[str],
+                        subscriber: Optional[Subscriber] = None) -> tuple:
+        """Subscribe a connection to channels. Pass the connection's existing
+        Subscriber to add more channels to it, so it keeps one queue."""
         from .protocol import RESPProtocol
         protocol = RESPProtocol()
 
-        subscriber = Subscriber(writer)
-        
+        if subscriber is None:
+            subscriber = Subscriber(writer)
+
         async with self._lock:
             for channel in channels:
-                if channel not in self._subscribers:
-                    self._subscribers[channel] = []
-                self._subscribers[channel].append(subscriber)
-                print(f"[SUBSCRIBE] channel={channel!r}")
-                print(f"[SUBSCRIBE] total subscribers={len(self._subscribers[channel])}")
+                subs = self._subscribers.setdefault(channel, [])
+                if subscriber not in subs:
+                    subs.append(subscriber)
                 logger.info(f"Client subscribed to '{channel}'")
 
         # Build confirmation responses using **bytes** (bulk strings)
@@ -100,26 +102,13 @@ class PubSub:
 
         async with self._lock:
             subscribers = self._subscribers.get(channel, [])
-
-            print(f"[PUBLISH] channel={channel!r}")
-            print(f"[PUBLISH] message={message!r}")
-            print(f"[PUBLISH] subscribers={len(subscribers)}")
-
             for sub in subscribers:
-                print(
-                    f"[PUBLISH] subscriber id={sub.id}, "
-                    f"active={sub.active}, "
-                    f"queue_size={sub.queue.qsize()}"
-                )
-
                 await sub.enqueue_message(encoded_message)
-
-                print(
-                    f"[PUBLISH] after enqueue "
-                    f"queue_size={sub.queue.qsize()}"
-                )
-
             return len(subscribers)
+
+    def has_subscriber(self, subscriber: Subscriber) -> bool:
+        """True if this subscriber is still on at least one channel."""
+        return any(subscriber in subs for subs in self._subscribers.values())
 
     def get_subscriber_count(self, channel: str) -> int:
         return len(self._subscribers.get(channel, []))

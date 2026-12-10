@@ -100,6 +100,31 @@ class RedisServer:
         # 3. Close all active client writers
         # (We don't track them, but the client handlers will be cancelled)
 
+    async def _forward_messages(self, subscriber, writer: asyncio.StreamWriter) -> None:
+        """Send each published message in the subscriber's queue to its client."""
+        while True:
+            msg = await subscriber.queue.get()
+            if msg is None:          # sentinel from shutdown()
+                return
+            try:
+                writer.write(msg)
+                await writer.drain()
+            except Exception as e:
+                logger.info(f"Stopped forwarding to a subscriber: {e}")
+                subscriber.mark_inactive()
+                return
+
+    async def _stop_forwarding(self, subscriber, forwarder) -> None:
+        """Stop a subscriber's forwarding task and wait for it to finish."""
+        try:
+            await subscriber.shutdown()
+            if forwarder is not None:
+                await asyncio.wait_for(forwarder, timeout=1)
+        except Exception as e:
+            logger.error(f"Error stopping subscriber: {e}")
+            if forwarder is not None:
+                forwarder.cancel()
+
     async def _handle_client(
     self,
     reader: asyncio.StreamReader,
@@ -111,56 +136,15 @@ class RedisServer:
         if self.metrics:
             self.metrics.client_connected()
 
+        # Set while this connection is subscribed to at least one channel.
+        # A separate task forwards its messages, so this loop can keep
+        # reading commands (more SUBSCRIBEs, UNSUBSCRIBE, PING) and notice
+        # when the client disconnects.
         subscriber = None
-        subscribed = False
-        # subscriber_task = None  # Track the running subscriber task
+        forwarder = None
 
         try:
             while True:
-                # ============================================================
-                #  SUBSCRIBED MODE
-                # ============================================================
-                if subscribed and subscriber is not None:
-                    try:
-                        # Store reference to the current task so we can cancel it later
-                        # subscriber_task = asyncio.current_task()
-                        
-                        # Wait for a message from the pubsub queue (timeout to check for disconnection)
-                        msg = await asyncio.wait_for(subscriber.queue.get(), timeout=0.5)
-                        if msg is None:
-                            logger.info("Received shutdown sentinel, exiting subscriber loop")
-                            break
-                        print(f"Got message: {msg}")
-                        
-                        try:
-                            writer.write(msg)
-                            await writer.drain()
-                            print("Message sent successfully")
-                        except Exception as e:
-                            logger.error(f"Error writing message to subscriber: {e}")
-                            break
-                        continue
-                        
-                    except asyncio.TimeoutError:
-                        # No message, loop continues
-                        # Check if writer is still open
-                        if writer.is_closing():
-                            logger.info("Writer is closing, exiting subscriber loop")
-                            break
-                        continue
-                        
-                    except asyncio.CancelledError:
-                        # Task was cancelled externally
-                        logger.info("Subscriber task cancelled")
-                        break
-                        
-                    except Exception as e:
-                        logger.error(f"Error in subscribed loop: {e}")
-                        break
-
-                # ============================================================
-                #  NORMAL MODE
-                # ============================================================
                 # Parse a command
                 try:
                     command_parts = await self.protocol.read_request(reader)
@@ -189,17 +173,17 @@ class RedisServer:
                         await writer.drain()
                         continue
 
-                    # Perform subscription
-                    subscriber_obj, responses = await self.pubsub.subscribe(writer, channels)
-                    
+                    # Perform subscription (reusing this connection's
+                    # subscriber if it already has one)
+                    subscriber, responses = await self.pubsub.subscribe(writer, channels, subscriber)
+
                     # Send confirmation responses
                     for resp in responses:
                         writer.write(resp)
                         await writer.drain()
-                    
-                    # Enter subscribed mode
-                    subscribed = True
-                    subscriber = subscriber_obj
+
+                    if forwarder is None:
+                        forwarder = asyncio.create_task(self._forward_messages(subscriber, writer))
                     continue
 
                 # --- UNSUBSCRIBE command ---
@@ -211,11 +195,11 @@ class RedisServer:
                     except Exception as e:
                         writer.write(self.protocol.encode_response(ValueError(str(e))))
                         await writer.drain()
-                    
-                    # After unsubscribing, leave subscribed mode
-                    if subscribed:
-                        subscribed = False
-                        subscriber = None
+
+                    # Off every channel now? Then stop forwarding.
+                    if subscriber is not None and not self.pubsub.has_subscriber(subscriber):
+                        await self._stop_forwarding(subscriber, forwarder)
+                        subscriber, forwarder = None, None
                     continue
 
                 # --- Other commands (SET, GET, etc.) ---
@@ -244,18 +228,13 @@ class RedisServer:
             logger.info(f"Client {client_addr} handler cancelled")
             raise
         finally:
-            # Mark subscriber as inactive
-            if subscribed and subscriber is not None:
-                subscriber.mark_inactive()
+            # Leave every channel and stop forwarding messages
+            if subscriber is not None:
                 try:
                     await self.pubsub.unsubscribe(writer)
                 except Exception as e:
                     logger.error(f"Error unsubscribing client {client_addr}: {e}")
-
-                try:
-                    await subscriber.shutdown()
-                except Exception as e:
-                    logger.error(f"Error shutting down subscriber: {e}")
+                await self._stop_forwarding(subscriber, forwarder)
 
             if self.metrics:
                 self.metrics.client_disconnected()
