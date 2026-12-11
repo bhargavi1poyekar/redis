@@ -256,5 +256,5 @@ That's the end of "Building MyRedis". Thank you for reading all ten parts, or ev
 6. [Surviving a Restart: How My Redis Clone Saves Every Write to an Append-Only File](https://medium.com/@bpoyeka1/surviving-a-restart-how-my-redis-clone-saves-every-write-to-an-append-only-file-34a62dd38a63)
 7. [Rewriting the Append-Only File: How My Redis Clone Turned 6 MB of History into 42 Bytes](https://medium.com/@bpoyeka1/rewriting-the-append-only-file-how-my-redis-clone-turned-6-mb-of-history-into-42-bytes-a6fe36608194)
 8. [Pub/Sub in My Redis Clone: the Bug That Wasn't in the Server, and the Two That Were](https://medium.com/@bpoyeka1/pub-sub-in-my-redis-clone-the-bug-that-wasnt-in-the-server-and-the-two-that-were-357e97615926)
-9. When Memory Runs Out: How My Redis Clone Picks Which Keys to Forget
+9. [When Memory Runs Out: How My Redis Clone Picks Which Keys to Forget](https://medium.com/@bpoyeka1/when-memory-runs-out-how-my-redis-clone-picks-which-keys-to-forget-4f8d7b4ae93d)
 10. **Benchmarking My Redis Clone Honestly: the Benchmark That Measured the Wrong Thing, and a Look Back** ← you are here
