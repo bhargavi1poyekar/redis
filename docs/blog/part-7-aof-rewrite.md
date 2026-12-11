@@ -242,4 +242,4 @@ See you in Part 8! 👋
 5. [Adding Lists and Sets to My Redis Clone, and the Queue That Slowed Down as It Grew](https://medium.com/@bpoyeka1/adding-lists-and-sets-to-my-redis-clone-and-the-queue-that-slowed-down-as-it-grew-a993aa843ec3)
 6. [Surviving a Restart: How My Redis Clone Saves Every Write to an Append-Only File](https://medium.com/@bpoyeka1/surviving-a-restart-how-my-redis-clone-saves-every-write-to-an-append-only-file-34a62dd38a63)
 7. **Rewriting the Append-Only File: How My Redis Clone Turned 6 MB of History into 42 Bytes** ← you are here
-8. *Coming soon: Pub/Sub in My Redis Clone: the Bug That Wasn't in the Server, and the Two That Were*
+8. [Pub/Sub in My Redis Clone: the Bug That Wasn't in the Server, and the Two That Were](https://medium.com/@bpoyeka1/pub-sub-in-my-redis-clone-the-bug-that-wasnt-in-the-server-and-the-two-that-were-357e97615926)

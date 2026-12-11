@@ -268,4 +268,4 @@ See you in Part 9! 👋
 6. [Surviving a Restart: How My Redis Clone Saves Every Write to an Append-Only File](https://medium.com/@bpoyeka1/surviving-a-restart-how-my-redis-clone-saves-every-write-to-an-append-only-file-34a62dd38a63)
 7. [Rewriting the Append-Only File: How My Redis Clone Turned 6 MB of History into 42 Bytes](https://medium.com/@bpoyeka1/rewriting-the-append-only-file-how-my-redis-clone-turned-6-mb-of-history-into-42-bytes-a6fe36608194)
 8. **Pub/Sub in My Redis Clone: the Bug That Wasn't in the Server, and the Two That Were** ← you are here
-9. *Coming soon: LRU eviction and memory limits*
+9. *Coming soon: When Memory Runs Out: How My Redis Clone Picks Which Keys to Forget*
