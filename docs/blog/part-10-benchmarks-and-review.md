@@ -1,16 +1,16 @@
 # Benchmarking My Redis Clone Honestly: the Benchmark That Measured the Wrong Thing, and a Look Back
 
-![Cover: "Benchmarking my Redis clone honestly: the benchmark that measured the wrong thing, and a look back", with the subtitle "INFO that always said 0, a Docker image nobody could reach, a benchmark that ran out of ports, and what 10 parts taught me". A card on the right shows an alternating old-versus-new benchmark of SET, 3 runs each, median: with an empty server and 1 client, 1,921 requests per second old and 1,695 new, the same within noise; with 10 clients, 1,704 old and 4,413 new; with 100,000 keys stored and 1 client, 22 old and 1,871 new](images/part10-cover.png)
+![Cover: "Benchmarking my Redis clone honestly: the benchmark that measured the wrong thing, and a look back", with the subtitle "INFO that always said 0, a benchmark that ran out of ports, and what 10 parts taught me". A card on the right shows an alternating old-versus-new benchmark of SET, 3 runs each, median: with an empty server and 1 client, 1,921 requests per second old and 1,695 new, the same within noise; with 10 clients, 1,704 old and 4,413 new; with 100,000 keys stored and 1 client, 22 old and 1,871 new](images/part10-cover.png)
 
-### Part 10 of "Building MyRedis": INFO that always said 0, a Docker image nobody could reach, a benchmark that ran out of ports, and what 10 parts taught me
+### Part 10 of "Building MyRedis": INFO that always said 0, a benchmark that ran out of ports, and what 10 parts taught me
 
 ---
 
-On the last day of building MyRedis, in September, I added the things that make a project *look* finished: an `INFO` command for monitoring, a Docker image, and a benchmark script. Then I ran the benchmark, saved the results, and wrote a README.
+On the last day of building MyRedis, in September, I added the things that make a project *look* finished: an `INFO` command for monitoring and a benchmark script. Then I ran the benchmark, saved the results, and wrote a README.
 
-They're the parts I checked least. They came last, I was tired, and they all "worked": the benchmark printed numbers, Docker had a file, `INFO` printed a page of stats.
+They're the parts I checked least. They came last, I was tired, and they both "worked": the benchmark printed numbers, and `INFO` printed a page of stats.
 
-So for this final part, I re-read them the way I re-read everything else in this series. **All three were wrong in a way that looked fine.** `INFO` reported zero memory, always. The Docker image would have started a server that nothing outside the container could reach. And the benchmark was mostly measuring how fast Windows opens TCP connections, until it ran out of them.
+So for this final part, I re-read them the way I re-read everything else in this series. **Both were wrong in a way that looked fine.** `INFO` reported zero memory, always. And the benchmark was mostly measuring how fast Windows opens TCP connections, until it ran out of them.
 
 Then I'll run the benchmark properly, and look back at the whole series.
 
@@ -51,27 +51,6 @@ Now the memory figure is stored on the metrics object too, and `INFO` says `used
 (This only became meaningful in Part 9, by the way. Before that, the running memory count was wrong anyway.)
 
 > **Lesson:** a number that's always the same is a number nobody is checking. If a stat never moves, test that it *can*.
-
-## Docker: a healthy container nobody could reach 🐳
-
-I don't have Docker on this laptop, so I couldn't build or run the image. This section is from **reading** the files, and I've said exactly that in the honest section below. But three things stood out.
-
-**1. The server listens on 127.0.0.1.** `main.py` starts the server on `127.0.0.1`, which means "only accept connections from this same machine". Inside a container, "this same machine" is **the container itself**. `docker run -p 6380:6380` forwards your port into the container, but the server isn't listening on the address that traffic arrives at. So the README's `docker run` command would start a server nobody outside could connect to.
-
-And the health check would have made it worse. It connects to `localhost` **from inside** the container, where the server *is* listening, so Docker would have reported the container as **healthy**.
-
-The fix is one setting. `main.py` now reads the address from an environment variable, `MYREDIS_HOST`, and the Dockerfile sets it to `0.0.0.0` (all addresses). Outside Docker, the default is still `127.0.0.1`. I checked both on my laptop, without Docker:
-
-```
-MYREDIS_HOST unset:     listening on 127.0.0.1:6380
-MYREDIS_HOST=0.0.0.0:   listening on 0.0.0.0:6380
-```
-
-**2. The ignore file was never used.** Docker looks for a file called `.dockerignore`, with a dot, to decide which files to leave out of the image. Mine was called `dockerignore`, **without the dot**. So it was ignored, and `COPY . .` would have copied everything: my `venv/`, the `.git` folder, the `tests/`, and my 1.1 MB `aof.log` full of test data. Renamed.
-
-**3. A capital letter.** `docker-compose.yml` asked for `Dockerfile`, but the file is called `dockerfile`. On Linux, where file names are case-sensitive, that's a different file. Fixed to match.
-
-> **Lesson:** a health check that runs from inside the thing it's checking can only tell you it's alive, not that anyone can reach it.
 
 ---
 
@@ -193,11 +172,9 @@ So the steps inside it (cancelling the cleanup loop, closing the listening socke
 
 ## Being honest 🙋
 
-- **I haven't built or run the Docker image.** Docker isn't installed on this laptop. The three Docker fixes come from reading the files; only the `MYREDIS_HOST` setting was tested, without Docker.
 - **Benchmark numbers are noisy.** The same test varied by up to 2× between runs. That's why the old-versus-new comparison alternates them. Three runs each is still a small sample.
 - **No comparison with real Redis.** Not in this part, and not in the series.
 - **`INFO` says `redis_version:7.0.15 (MyRedis)`.** I left it, but it borrows a real Redis version number. I haven't checked whether any client library changes its behaviour because of it.
-- **Listening on `0.0.0.0` in Docker means anyone who can reach that port can use MyRedis.** There's no password. Don't publish the port anywhere public.
 
 ---
 
@@ -205,7 +182,7 @@ So the steps inside it (cancelling the cleanup loop, closing the listening socke
 
 I started this series to re-learn my own project by explaining it. I expected to find a few rough edges. Instead, I found that **almost every part had a real bug**, and most of them looked like working code.
 
-![Ten parts, measured. For each part, what was fixed and what's still open. Part 1, the TCP server: 3 clients served in 3.01 seconds async versus 9.01 blocking. Part 2, RESP: fixed, the server lost its place after bad input and ran the wrong command; open, no limit on declared lengths. Part 3, commands: fixed, wrong argument counts and INCR accepting values like 1_000. Part 4, expiry: fixed, four expiry edge cases; open, the cleanup loop scans every key. Part 5, lists and sets: fixed, a queue that slowed down as it grew, 12.6 seconds to 0.12 seconds. Part 6, the AOF: fixed, a failed write erased later writes, and expired keys came back; open, fsync blocks about 2.9 ms per write. Part 7, AOF rewrite: fixed, an expired key saved forever; open, a 4-second freeze with 1 million keys. Part 8, Pub/Sub: fixed, the server stopped listening to subscribers; open, a stuck subscriber's queue grows without limit. Part 9, eviction: fixed, a recount of every key on every write, 237 ms to 3.7 microseconds, and evictions undone by a restart; open, memory estimate 1.1 to 2.3 times too low. Part 10: fixed, INFO memory, shutdown, Docker settings, the benchmark. In total, 9 fix commits, and tests went from 81 to 120](images/part10-lookback.png)
+![Ten parts, measured. For each part, what was fixed and what's still open. Part 1, the TCP server: 3 clients served in 3.01 seconds async versus 9.01 blocking. Part 2, RESP: fixed, the server lost its place after bad input and ran the wrong command; open, no limit on declared lengths. Part 3, commands: fixed, wrong argument counts and INCR accepting values like 1_000. Part 4, expiry: fixed, four expiry edge cases; open, the cleanup loop scans every key. Part 5, lists and sets: fixed, a queue that slowed down as it grew, 12.6 seconds to 0.12 seconds. Part 6, the AOF: fixed, a failed write erased later writes, and expired keys came back; open, fsync blocks about 2.9 ms per write. Part 7, AOF rewrite: fixed, an expired key saved forever; open, a 4-second freeze with 1 million keys. Part 8, Pub/Sub: fixed, the server stopped listening to subscribers; open, a stuck subscriber's queue grows without limit. Part 9, eviction: fixed, a recount of every key on every write, 237 ms to 3.7 microseconds, and evictions undone by a restart; open, memory estimate 1.1 to 2.3 times too low. Part 10: fixed, INFO memory, shutdown, the benchmark. In total, 9 fix commits, and tests went from 81 to 120](images/part10-lookback.png)
 
 **9 fix commits**, and the test suite went from **81 to 120**. Each fix came with tests that fail on the code before it.
 
@@ -235,7 +212,6 @@ If you've got ideas for any of them, the comments are open. The RTFM series got 
 ## Where we are 🗺️
 
 - ✅ fixed: `INFO` reports memory (it said 0 since September)
-- ✅ fixed: the Docker setup (listening address, ignore file, file name), from reading only
 - ✅ fixed: the benchmark uses one connection per client and counts failures
 - ✅ fixed: a debug `print` that made encoding a 100-item reply 4× slower
 - ✅ fixed: shutdown actually runs `server.close()`
