@@ -43,9 +43,8 @@ class ListStore:
         expiry = self._data.get_expiry(key)
         self._data.set_entry(key, lst, expiry)
         if self._eviction_policy:
-            # Subtract old memory, add new
-            self._eviction_policy.subtract_memory(key, lst)
-            self._eviction_policy.add_list_memory(key, lst)
+            # Count only the new items, not the whole list again
+            self._eviction_policy.adjust(key, sum(map(self._eviction_policy.item_size, values)))
         return len(lst)
 
     def rpush(self, key: bytes, *values: bytes) -> int:
@@ -54,8 +53,7 @@ class ListStore:
         expiry = self._data.get_expiry(key)
         self._data.set_entry(key, lst, expiry)
         if self._eviction_policy:
-            self._eviction_policy.subtract_memory(key, lst)
-            self._eviction_policy.add_list_memory(key, lst)
+            self._eviction_policy.adjust(key, sum(map(self._eviction_policy.item_size, values)))
         return len(lst)
 
     def lpop(self, key: bytes, count: int = 1):
@@ -77,8 +75,7 @@ class ListStore:
         else:
             self._data.set_entry(key, value, expiry)
             if self._eviction_policy:
-                self._eviction_policy.subtract_memory(key, value)
-                self._eviction_policy.add_list_memory(key, value)
+                self._eviction_policy.adjust(key, -sum(map(self._eviction_policy.item_size, popped)))
         if count == 1:
             return popped[0] if popped else None
         return popped
@@ -102,8 +99,7 @@ class ListStore:
         else:
             self._data.set_entry(key, value, expiry)
             if self._eviction_policy:
-                self._eviction_policy.subtract_memory(key, value)
-                self._eviction_policy.add_list_memory(key, value)
+                self._eviction_policy.adjust(key, -sum(map(self._eviction_policy.item_size, popped)))
         if count == 1:
             return popped[0] if popped else None
         return popped

@@ -209,6 +209,13 @@ class RedisServer:
                     # failed write is never replayed.
                     if self.aof:
                         await self.aof.log_command(command_parts, storage=self.storage)
+                    # Keys this command pushed out of memory must be deleted
+                    # on replay too, or a restart brings them back.
+                    policy = self.storage.eviction_policy
+                    if policy:
+                        for key in policy.take_evicted():
+                            if self.aof:
+                                await self.aof.log_command([b"DEL", key])
                 except ValueError as e:
                     logger.warning(f"Command error from {client_addr}: {e}")
                     response_data = e

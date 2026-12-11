@@ -25,6 +25,11 @@ class EvictionPolicy:
         # LRU tracking: keys in order of access (oldest first, newest last)
         self._lru: Dict[bytes, None] = {}
         self._estimate_overhead = 64  # bytes overhead per key-value
+        # Estimated size of each key, so usage can be kept up to date with
+        # small changes instead of recounting every key on every write.
+        self._sizes: Dict[bytes, int] = {}
+        # Keys removed by the last evict() call, for the AOF to record.
+        self._evicted: list = []
 
     def set_max_memory(self, max_memory: int) -> None:
         """Update the maximum memory limit."""
@@ -45,7 +50,7 @@ class EvictionPolicy:
 
     def remove_lru(self, key: bytes) -> None:
         """Remove a key from LRU tracking (on delete)."""
-        self._lru.pop(key, None)
+        self.forget(key)
 
     def _estimate_size(self, key: bytes, value: bytes) -> int:
         """Estimate memory size of a key-value pair in bytes."""
@@ -65,52 +70,57 @@ class EvictionPolicy:
             total += len(v) + self._estimate_overhead
         return total
 
-    def add_memory(self, key: bytes, value: bytes) -> None:
-        """Add memory usage for a new key-value pair."""
-        size = self._estimate_size(key, value)
-        self._current_memory += size
+    def item_size(self, item: bytes) -> int:
+        """Estimated size of one list item or set member."""
+        return len(item) + self._estimate_overhead
+
+    def _value_size(self, key: bytes, value: Any) -> int:
+        if isinstance(value, bytes):
+            return self._estimate_size(key, value)
+        if isinstance(value, (list, deque)):
+            return self._estimate_list_size(key, value)
+        if isinstance(value, set):
+            return self._estimate_set_size(key, value)
+        return 0
+
+    def track(self, key: bytes, value: Any) -> None:
+        """Record a key's whole value (new key, or a value replaced)."""
+        size = self._value_size(key, value)
+        self._current_memory += size - self._sizes.get(key, 0)
+        self._sizes[key] = size
         self.update_lru(key)
+
+    def adjust(self, key: bytes, delta: int) -> None:
+        """Record items added to (+) or removed from (-) a list or set."""
+        self._current_memory += delta
+        self._sizes[key] = self._sizes.get(key, 0) + delta
+        self.update_lru(key)
+
+    def forget(self, key: bytes) -> None:
+        """A key was deleted, for any reason. Safe to call more than once."""
+        self._current_memory -= self._sizes.pop(key, 0)
+        self._lru.pop(key, None)
+
+    # Older names, kept for the stores that use them.
+    def add_memory(self, key: bytes, value: bytes) -> None:
+        self.track(key, value)
 
     def add_list_memory(self, key: bytes, values: list) -> None:
-        """Add memory usage for a new list."""
-        size = self._estimate_list_size(key, values)
-        self._current_memory += size
-        self.update_lru(key)
+        self.track(key, values)
 
     def add_set_memory(self, key: bytes, values: set) -> None:
-        """Add memory usage for a new set."""
-        size = self._estimate_set_size(key, values)
-        self._current_memory += size
-        self.update_lru(key)
+        self.track(key, values)
 
     def subtract_memory(self, key: bytes, value: Any) -> None:
-        """Subtract memory usage for a deleted key."""
-        if isinstance(value, bytes):
-            size = self._estimate_size(key, value)
-        elif isinstance(value, (list, deque)):
-            size = self._estimate_list_size(key, value)
-        elif isinstance(value, set):
-            size = self._estimate_set_size(key, value)
-        else:
-            size = 0
-        self._current_memory -= size
-        if self._current_memory < 0:
-            self._current_memory = 0
-        self.remove_lru(key)
+        self.forget(key)
 
     def recalculate_memory(self, data: Dict[bytes, tuple]) -> int:
         """
         Recalculate total memory usage from the dataset.
         This is used during AOF rewrite or when we need an accurate count.
         """
-        total = 0
-        for key, (value, expiry) in data.items():
-            if isinstance(value, bytes):
-                total += self._estimate_size(key, value)
-            elif isinstance(value, (list, deque)):
-                total += self._estimate_list_size(key, value)
-            elif isinstance(value, set):
-                total += self._estimate_set_size(key, value)
+        self._sizes = {key: self._value_size(key, value) for key, (value, _) in data.items()}
+        total = sum(self._sizes.values())
         self._current_memory = total
         return total
 
@@ -123,29 +133,32 @@ class EvictionPolicy:
         if self.max_memory <= 0:
             return 0
 
-        # Recalculate memory to ensure it's accurate
-        self.recalculate_memory(data)
-
+        # Usage is kept up to date by track/adjust/forget, so there's no
+        # need to recount every key here (that made every write O(n)).
         if self._current_memory <= self.max_memory:
             return 0
 
         logger.info(f"Eviction triggered: current={self._current_memory}, max={self.max_memory}")
 
         evicted = 0
-        # Iterate over LRU order (oldest first)
-        for key in list(self._lru.keys()):
-            if self._current_memory <= self.max_memory:
-                break
-
-            # Remove the key from data
+        self._evicted = []
+        # Oldest first (the front of the dict). Stop as soon as we're back
+        # under the limit, without copying the whole LRU order.
+        while self._current_memory > self.max_memory and self._lru:
+            key = next(iter(self._lru))
             if key in data:
-                value, expiry = data[key]
-                self.subtract_memory(key, value)
                 del data[key]
+                self._evicted.append(key)
                 evicted += 1
                 logger.debug(f"Evicted key: {key}")
+            self.forget(key)
 
         logger.info(f"Evicted {evicted} keys, memory now: {self._current_memory}")
+        return evicted
+
+    def take_evicted(self) -> list:
+        """Return the keys evicted since the last call, and clear the list."""
+        evicted, self._evicted = self._evicted, []
         return evicted
 
     def get_lru_order(self) -> list:

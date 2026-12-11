@@ -140,6 +140,19 @@ class AOFLogger:
                     self._write_queue.task_done()
 
     async def replay(self, command_handler) -> int:
+        """Replay the AOF into memory, with eviction off: the file already
+        records every eviction as a DEL, so replay mustn't evict on its own."""
+        storage = getattr(command_handler, "storage", None)
+        policy = getattr(storage, "eviction_policy", None)
+        if policy is None:
+            return await self._replay(command_handler)
+        saved, policy.max_memory = policy.max_memory, 0
+        try:
+            return await self._replay(command_handler)
+        finally:
+            policy.max_memory = saved
+
+    async def _replay(self, command_handler) -> int:
         if not self.enabled:
             return 0
         try:

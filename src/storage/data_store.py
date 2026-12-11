@@ -22,6 +22,13 @@ class DataStore:
     """
     def __init__(self):
         self._data: Dict[bytes, Tuple[Any, Optional[float]]] = {}
+        # Called with the key whenever a key is deleted here (set by Storage,
+        # so the eviction policy's memory count and LRU order stay correct).
+        self.on_delete = None
+
+    def _deleted(self, key: bytes) -> None:
+        if self.on_delete is not None:
+            self.on_delete(key)
 
     def _is_expired(self, entry: Tuple[Any, Optional[float]]) -> bool:
         if entry is None:
@@ -43,6 +50,7 @@ class DataStore:
         """Delete a key; returns True if it existed."""
         if key in self._data:
             del self._data[key]
+            self._deleted(key)
             return True
         return False
 
@@ -62,6 +70,7 @@ class DataStore:
         if self._is_expired(entry):
             # Expired but not cleaned up yet: it no longer exists.
             del self._data[key]
+            self._deleted(key)
             return False
         value, _ = entry
         self._data[key] = (value, expiry)
@@ -78,6 +87,7 @@ class DataStore:
         remaining = expiry - time.time()
         if remaining <= 0:
             del self._data[key]
+            self._deleted(key)
             return -2
         # Round up, so a key set with EX 10 reports 10, not 9.
         return math.ceil(remaining)
@@ -96,6 +106,7 @@ class DataStore:
         expired = self.get_expired_keys()
         for key in expired:
             del self._data[key]
+            self._deleted(key)
         return len(expired)
 
     def get_all_entries(self) -> Dict[bytes, Tuple[Any, Optional[float]]]:

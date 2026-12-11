@@ -14,6 +14,10 @@ class Storage:
         self.string = StringStore(self._data_store, eviction_policy)
         self.list_store = ListStore(self._data_store, eviction_policy)
         self.set_store = SetStore(self._data_store, eviction_policy)
+        if eviction_policy:
+            # Every deletion (DEL, expiry, cleanup) updates the memory count
+            eviction_policy.recalculate_memory(self._data_store._data)
+            self._data_store.on_delete = eviction_policy.forget
 
     def _check_and_evict(self) -> None:
         """Trigger eviction if policy is set."""
@@ -34,26 +38,27 @@ class Storage:
     def exists(self, key: bytes) -> bool:
         return self.string.exists(key)
 
+    # Eviction is checked after each write, so it sees the new data, and
+    # anything it evicts can be logged to the AOF after the command.
     def incr(self, key: bytes, amount: int = 1) -> int:
+        result = self.string.incr(key, amount)
         self._check_and_evict()
-        return self.string.incr(key, amount)
+        return result
 
     def mset(self, mapping: Dict[bytes, bytes]) -> None:
-        self._check_and_evict()
         self.string.mset(mapping)
+        self._check_and_evict()
 
     def mget(self, keys: List[bytes]) -> List[Optional[bytes]]:
         return self.string.mget(keys)
 
     # --- TTL methods ---
     def expire(self, key: bytes, seconds: int) -> bool:
-        self._check_and_evict()
         expiry = time.time() + seconds
         return self._data_store.set_expiry(key, expiry)
 
     def expire_at(self, key: bytes, timestamp: float) -> bool:
         """Set an absolute expiry time (seconds since the epoch)."""
-        self._check_and_evict()
         return self._data_store.set_expiry(key, timestamp)
 
     def get_expiry(self, key: bytes) -> Optional[float]:
@@ -71,12 +76,14 @@ class Storage:
 
     # --- List methods ---
     def lpush(self, key: bytes, *values: bytes) -> int:
+        result = self.list_store.lpush(key, *values)
         self._check_and_evict()
-        return self.list_store.lpush(key, *values)
+        return result
 
     def rpush(self, key: bytes, *values: bytes) -> int:
+        result = self.list_store.rpush(key, *values)
         self._check_and_evict()
-        return self.list_store.rpush(key, *values)
+        return result
 
     def lpop(self, key: bytes, count: int = 1):
         return self.list_store.lpop(key, count)
@@ -89,8 +96,9 @@ class Storage:
 
     # --- Set methods ---
     def sadd(self, key: bytes, *members: bytes) -> int:
+        result = self.set_store.sadd(key, *members)
         self._check_and_evict()
-        return self.set_store.sadd(key, *members)
+        return result
 
     def srem(self, key: bytes, *members: bytes) -> int:
         return self.set_store.srem(key, *members)
