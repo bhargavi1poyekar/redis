@@ -321,3 +321,19 @@ async def test_restart_keeps_the_keys_that_survived_eviction(tmp_path):
     await AOFLogger(filepath=path, enabled=True).replay(CommandHandler(storage))
     alive = [k for k in (b"a", b"b", b"c", b"d") if storage.exists(k)]
     assert alive == [b"a", b"c", b"d"]
+
+
+@pytest.mark.asyncio
+async def test_fsync_mode_puts_each_write_on_disk(tmp_path):
+    """With fsync on, a logged write must reach the file while the logger is
+    still running. os.fsync only syncs what Python has already handed to the
+    OS, so the writer has to flush its own buffer first."""
+    path = tmp_path / "aof.log"
+    aof = AOFLogger(filepath=str(path), enabled=True, fsync=True)
+    await aof.start()
+    try:
+        await aof.log_command([b"SET", b"k", b"v"])
+        await aof.flush()   # the writer has handled the command
+        assert path.read_bytes() == b"*3\r\n$3\r\nSET\r\n$1\r\nk\r\n$1\r\nv\r\n"
+    finally:
+        await aof.stop()

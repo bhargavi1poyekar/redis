@@ -117,10 +117,9 @@ class AOFLogger:
                         try:
                             data = self._write_queue.get_nowait()
                             f.write(data)
+                            f.flush()
                             if self.fsync:
                                 os.fsync(f.fileno())
-                            else:
-                                f.flush()
                         except Exception as e:
                             logger.error(f"AOF flush error: {e}")
                         finally:
@@ -130,10 +129,9 @@ class AOFLogger:
                 # Process the item; ensure task_done() always called
                 try:
                     f.write(data)
+                    f.flush()   # hand Python's buffer to the OS first...
                     if self.fsync:
-                        os.fsync(f.fileno())
-                    else:
-                        f.flush()
+                        os.fsync(f.fileno())   # ...so fsync covers this write
                 except Exception as e:
                     logger.error(f"AOF write error: {e}")
                 finally:
