@@ -3,6 +3,7 @@ Entry point for the Redis‑compatible server.
 """
 import asyncio
 import logging
+import os
 import sys
 
 from .persistence import AOFLogger
@@ -54,8 +55,10 @@ async def main():
     await aof.start()
     pubsub = PubSub()
 
+    # 127.0.0.1 by default. In Docker, set MYREDIS_HOST=0.0.0.0 (the
+    # Dockerfile does), or the published port can't reach the server.
     server = RedisServer(
-        host="127.0.0.1", 
+        host=os.environ.get("MYREDIS_HOST") or "127.0.0.1",
         port=6380, 
         aof=aof, 
         pubsub=pubsub, 
@@ -63,6 +66,7 @@ async def main():
         metrics=metrics
     )
 
+    monitor_task = None
     try:
         await aof.replay(server.command_handler)
         monitor_task = asyncio.create_task(auto_rewrite_monitor(aof, server.storage, interval=30))
@@ -75,13 +79,14 @@ async def main():
         logger.info("Keyboard interrupt received.")
     finally:
         # Cancel the monitor first
-        monitor_task.cancel()
-        try:
-            await monitor_task
-        except asyncio.CancelledError:
-            pass
-        
-        server.close()
+        if monitor_task is not None:
+            monitor_task.cancel()
+            try:
+                await monitor_task
+            except asyncio.CancelledError:
+                pass
+
+        await server.close()
         await aof.stop()
         # Give pending tasks a moment to clean up
         await asyncio.sleep(0.1)

@@ -36,8 +36,6 @@ class RedisServer:
         self.port = port
         self.protocol = RESPProtocol()
 
-        # State to be added later:
-        self.storage = Storage()
         self.pubsub = pubsub or PubSub()   
         self.aof = aof
         self.storage = Storage(eviction_policy=eviction_policy)

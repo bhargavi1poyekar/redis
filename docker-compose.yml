@@ -4,7 +4,7 @@ services:
   redis:
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: dockerfile
     container_name: myredis
     ports:
       - "6380:6380"

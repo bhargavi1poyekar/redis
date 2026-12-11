@@ -30,6 +30,10 @@ RUN adduser -D -u 1000 redisuser \
 # Switch to non-root user
 USER redisuser
 
+# Listen on all interfaces inside the container, so the published port
+# reaches the server (127.0.0.1 would only accept connections from inside)
+ENV MYREDIS_HOST=0.0.0.0
+
 # Expose port
 EXPOSE 6380
 

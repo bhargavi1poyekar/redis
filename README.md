@@ -2,11 +2,11 @@
 
 [![Python 3.9+](https://img.shields.io/badge/python-3.9+-blue.svg)](https://www.python.org/downloads/)
 [![AsyncIO](https://img.shields.io/badge/asyncio-✔-green.svg)](https://docs.python.org/3/library/asyncio.html)
-[![Tests](https://img.shields.io/badge/tests-80%2B%20passing-brightgreen)](https://github.com/yourusername/my-redis)
+[![Tests](https://img.shields.io/badge/tests-120%20passing-brightgreen)](https://github.com/bhargavi1poyekar/redis)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Docker](https://img.shields.io/badge/docker-✔-blue.svg)](https://www.docker.com/)
 
-**A production-ready, Redis-compatible in-memory database server built from scratch using Python and AsyncIO.**
+**An educational, Redis-compatible in-memory database server built from scratch using Python and AsyncIO.**
 
 This project demonstrates hands-on understanding of network programming, asynchronous I/O, protocol design, system architecture, data structures, persistence, pub/sub, eviction, monitoring, containerization, and performance benchmarking.
 
@@ -58,7 +58,7 @@ MyRedis covers:
 | Category | Commands |
 |---|---|
 | **Strings** | `SET`, `GET`, `DEL`, `EXISTS`, `INCR`, `DECR`, `MSET`, `MGET`, `PING` |
-| **TTL** | `EXPIRE`, `TTL` |
+| **TTL** | `EXPIRE`, `PEXPIREAT`, `TTL` |
 | **Lists** | `LPUSH`, `RPUSH`, `LPOP`, `RPOP`, `LRANGE` |
 | **Sets** | `SADD`, `SREM`, `SMEMBERS`, `SISMEMBER` |
 | **Pub/Sub** | `SUBSCRIBE`, `PUBLISH`, `UNSUBSCRIBE` |
@@ -538,7 +538,7 @@ This makes adding commands easier without creating a large conditional chain.
 # Project Structure
 
 ```text
-my-redis/
+redis/
 │
 ├── src/
 │   ├── __init__.py
@@ -582,9 +582,9 @@ my-redis/
 │
 ├── benchmark_results/
 ├── benchmark.py
-├── benchmark_suite.py
+├── benchmark_suit.py
 ├── requirements.txt
-├── Dockerfile
+├── dockerfile
 ├── docker-compose.yml
 ├── .dockerignore
 └── README.md
@@ -608,7 +608,7 @@ pytest -v tests/
 The project currently targets:
 
 ```text
-80+ tests
+120 tests
 ```
 
 Tests cover:
@@ -640,8 +640,8 @@ Tests cover:
 ## Installation
 
 ```bash
-git clone https://github.com/yourusername/my-redis.git
-cd my-redis
+git clone https://github.com/bhargavi1poyekar/redis.git
+cd redis
 ```
 
 ### Linux / macOS
@@ -732,6 +732,8 @@ docker build -t myredis .
 docker run -p 6380:6380 myredis
 ```
 
+The image sets `MYREDIS_HOST=0.0.0.0`, so the server listens on all interfaces inside the container and the published port can reach it. Outside Docker it listens on `127.0.0.1` by default.
+
 ## Docker Compose
 
 ```bash
@@ -765,10 +767,10 @@ python benchmark.py --mode mixed --clients 10 --requests 100
 ## Full benchmark suite
 
 ```bash
-python benchmark_suite.py
+python benchmark_suit.py
 ```
 
-Example:
+Example (one real run: `--mode mixed --clients 10 --requests 100` against `python -m src.main` on a Windows laptop, 11 Dec 2026; a second run a few minutes later gave 2,395 requests/sec, so expect a lot of variation between runs):
 
 ```text
 ============================================================
@@ -779,22 +781,25 @@ Overview:
   Mode:              MIXED
   Clients:           10
   Total Requests:    1000
-  Total Duration:    0.85s
+  Failed Requests:   0
+  Total Duration:    0.19s
 
 Throughput:
-  Requests/sec:      1176.47
+  Requests/sec:      5380.89
 
 Latency (seconds):
-  Min:               0.000245
-  Avg:               0.008234
-  P50 (median):      0.007890
-  P95:               0.015432
-  P99:               0.021345
-  P99.9:             0.032100
-  Max:               0.045678
+  Min:               0.000738
+  Avg:               0.001790
+  P50 (median):      0.001655
+  P95:               0.002553
+  P99:               0.004341
+  P99.9:             0.004341
+  Max:               0.005827
 
 ============================================================
 ```
+
+Each benchmark client keeps one connection open for all its requests, like a real Redis client.
 
 Benchmark results can be stored under:
 

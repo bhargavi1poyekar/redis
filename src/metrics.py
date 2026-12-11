@@ -25,6 +25,10 @@ class MetricsCollector:
         # Track per-command stats
         self._command_stats: Dict[bytes, int] = {}
 
+        # Memory (set by the INFO command from the eviction policy)
+        self.used_memory = 0
+        self.used_memory_human = "0B"
+
         # Keyspace info (populated by storage)
         self.keys = 0
         self.expires = 0
@@ -86,8 +90,8 @@ class MetricsCollector:
             "connected_clients": self.connected_clients,
 
             # Memory (will be filled by eviction policy)
-            "used_memory": 0,
-            "used_memory_human": "0B",
+            "used_memory": self.used_memory,
+            "used_memory_human": self.used_memory_human,
 
             # Stats
             "total_commands_processed": total_ops,

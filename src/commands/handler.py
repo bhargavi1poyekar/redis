@@ -101,16 +101,13 @@ class CommandHandler:
         if not self.metrics:
             raise ValueError("INFO command not available (metrics disabled)")
         # Update memory info from eviction policy
+        # (These are stored on the metrics object: get_info_string() builds
+        # the reply from there, so values put anywhere else are lost.)
         if self.storage.eviction_policy:
-            info = self.metrics.get_info()
-            info["used_memory"] = self.storage.eviction_policy.get_current_memory()
-            info["used_memory_human"] = self._format_bytes(info["used_memory"])
+            self.metrics.used_memory = self.storage.eviction_policy.get_current_memory()
+            self.metrics.used_memory_human = self._format_bytes(self.metrics.used_memory)
             # Update keyspace info
             keyspace = self.storage.get_keyspace_info()
-            info["db0_keys"] = keyspace["keys"]
-            info["db0_expires"] = keyspace["expires"]
-            info["db0_avg_ttl"] = keyspace["avg_ttl"]
-            # Update metrics with keyspace info
             self.metrics.keys = keyspace["keys"]
             self.metrics.expires = keyspace["expires"]
             self.metrics.avg_ttl = keyspace["avg_ttl"]

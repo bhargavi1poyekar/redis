@@ -30,23 +30,31 @@ class BenchmarkClient:
         self.host = host
         self.port = port
         self.protocol = protocol
+        self.reader = None
+        self.writer = None
 
     async def send_command(self, command: list) -> Tuple[float, Any]:
-        """Send a command and return (latency_seconds, response)."""
+        """Send a command and return (latency_seconds, response).
+
+        Uses one connection for all of this client's requests, like a real
+        Redis client. (Opening a new connection per request measured
+        connection setup, not the server, and ran Windows out of ports.)
+        """
+        if self.writer is None:
+            self.reader, self.writer = await asyncio.open_connection(self.host, self.port)
+
         start = time.perf_counter()
-
-        reader, writer = await asyncio.open_connection(self.host, self.port)
-        encoded = self.protocol.encode_command(command)
-        writer.write(encoded)
-        await writer.drain()
-
-        response = await self.protocol.parse_value(reader)
-
-        writer.close()
-        await writer.wait_closed()
-
+        self.writer.write(self.protocol.encode_command(command))
+        await self.writer.drain()
+        response = await self.protocol.parse_value(self.reader)
         end = time.perf_counter()
         return end - start, response
+
+    async def close(self) -> None:
+        if self.writer is not None:
+            self.writer.close()
+            await self.writer.wait_closed()
+            self.writer = None
 
 
 class Benchmark:
@@ -66,6 +74,7 @@ class Benchmark:
         self.requests_per_client = requests_per_client
         self.mode = mode
         self.protocol = RESPProtocol()
+        self.errors = 0
 
     def _get_command(self, i: int) -> list:
         """Generate a command based on the benchmark mode."""
@@ -91,13 +100,17 @@ class Benchmark:
         client = BenchmarkClient(self.host, self.port, self.protocol)
         latencies = []
 
-        for i in range(self.requests_per_client):
-            command = self._get_command(i)
-            try:
-                latency, response = await client.send_command(command)
-                latencies.append(latency)
-            except Exception as e:
-                print(f"Client {client_id} error: {e}")
+        try:
+            for i in range(self.requests_per_client):
+                command = self._get_command(i)
+                try:
+                    latency, response = await client.send_command(command)
+                    latencies.append(latency)
+                except Exception as e:
+                    self.errors += 1
+                    print(f"Client {client_id} error: {e}")
+        finally:
+            await client.close()
 
         return latencies
 
@@ -110,7 +123,8 @@ class Benchmark:
         print(f"  Total requests: {self.clients * self.requests_per_client}")
         print(f"{'='*60}\n")
 
-        start_time = time.time()
+        self.errors = 0
+        start_time = time.perf_counter()
 
         # Run all clients concurrently
         tasks = []
@@ -119,7 +133,7 @@ class Benchmark:
 
         all_latencies = await asyncio.gather(*tasks)
 
-        end_time = time.time()
+        end_time = time.perf_counter()
         total_duration = end_time - start_time
 
         # Flatten latencies
@@ -150,6 +164,7 @@ class Benchmark:
             "clients": self.clients,
             "requests_per_client": self.requests_per_client,
             "total_requests": total_requests,
+            "errors": self.errors,
             "total_duration": total_duration,
             "throughput": throughput,
             "p50": p50,
@@ -172,6 +187,7 @@ def print_results(results: Dict[str, Any]) -> None:
     print(f"  Mode:              {results['mode'].upper()}")
     print(f"  Clients:           {results['clients']}")
     print(f"  Total Requests:    {results['total_requests']}")
+    print(f"  Failed Requests:   {results.get('errors', 0)}")
     print(f"  Total Duration:    {results['total_duration']:.2f}s")
 
     print(f"\n📈 Throughput:")
