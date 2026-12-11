@@ -1,5 +1,4 @@
 venv
-tests
 *.log
 __pycache__
 issues.md
